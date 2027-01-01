@@ -219,7 +219,7 @@ export function createInitialSeedSnapshot(userId = 'local-aryan', email?: string
     makeHabit('Study / develop a skill', 'Education', 'numeric', 60, 'min', 'Study or develop a skill: 60 minutes'),
     makeHabit('English speaking', 'Communication', 'numeric', 15, 'min', 'English speaking: 15 minutes'),
     makeHabit('Approach potential clients', 'Career', 'numeric', 5, 'clients', 'Approach potential clients: 5', [1, 2, 3, 4, 5, 6]),
-    makeHabit('Content creation', 'Brand', 'numeric', 30, 'min', 'Content creation: 30 minutes', [1, 2, 3, 4, 5, 6]),
+    makeHabit('Content creation', 'Brand', 'boolean', 1, 'done', 'Content creation', [1, 2, 3, 4, 5, 6]),
     makeHabit('Self-reflection', 'Mindset', 'numeric', 5, 'min', 'Self-reflection: 5 minutes'),
     makeHabit('Family time', 'Family', 'boolean', 1, 'done', 'Family time'),
     makeHabit('Sleep 7–9 hours', 'Health', 'numeric', 8, 'hrs', 'Sleep: 7–9 hours'),
@@ -235,13 +235,13 @@ export function createInitialSeedSnapshot(userId = 'local-aryan', email?: string
     linkedHabitId: string;
   }> = [
     { title: 'Exercise: 30 minutes', category: 'Health', minutes: 30, priority: 'high', isLightRoutine: true, linkedHabitId: habits[0].id },
-    { title: 'Read a book: 10 pages', category: 'Education', minutes: 20, priority: 'medium', isLightRoutine: true, linkedHabitId: habits[1].id },
+    { title: 'Read a book: 10 pages', category: 'Education', minutes: 0, priority: 'medium', isLightRoutine: true, linkedHabitId: habits[1].id },
     { title: 'Study or develop a skill: 60 minutes', category: 'Education', minutes: 60, priority: 'high', isMit: true, isLightRoutine: false, linkedHabitId: habits[2].id },
     { title: 'English speaking: 15 minutes', category: 'Communication', minutes: 15, priority: 'medium', isLightRoutine: true, linkedHabitId: habits[3].id },
-    { title: 'Approach potential clients: 5', category: 'Career', minutes: 45, priority: 'high', isLightRoutine: false, linkedHabitId: habits[4].id },
-    { title: 'Content creation: 30 minutes', category: 'Brand', minutes: 30, priority: 'medium', isLightRoutine: false, linkedHabitId: habits[5].id },
+    { title: 'Approach potential clients: 5', category: 'Career', minutes: 0, priority: 'high', isLightRoutine: false, linkedHabitId: habits[4].id },
+    { title: 'Content creation', category: 'Brand', minutes: 0, priority: 'medium', isLightRoutine: false, linkedHabitId: habits[5].id },
     { title: 'Self-reflection: 5 minutes', category: 'Mindset', minutes: 5, priority: 'medium', isLightRoutine: true, linkedHabitId: habits[6].id },
-    { title: 'Family time', category: 'Family', minutes: 45, priority: 'high', isLightRoutine: true, linkedHabitId: habits[7].id },
+    { title: 'Family time', category: 'Family', minutes: 0, priority: 'high', isLightRoutine: true, linkedHabitId: habits[7].id },
     { title: 'Sleep: 7–9 hours', category: 'Health', minutes: 480, priority: 'high', isLightRoutine: true, linkedHabitId: habits[8].id },
   ];
 

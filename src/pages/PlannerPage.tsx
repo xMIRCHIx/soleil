@@ -72,7 +72,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState(todayISO);
   const [dueTime, setDueTime] = useState('');
-  const [estimatedMinutes, setEstimatedMinutes] = useState('30');
+  const [estimatedMinutes, setEstimatedMinutes] = useState('');
   const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
   const [taskHook, setTaskHook] = useState<PageRoute | ''>('');
   const [isLightRoutine, setIsLightRoutine] = useState(false);
@@ -137,7 +137,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
     setPriority('medium');
     setDueDate(activeDate);
     setDueTime('');
-    setEstimatedMinutes('30');
+    setEstimatedMinutes('');
     setRecurrence(null);
     setTaskHook('');
     setIsLightRoutine(false);
@@ -153,7 +153,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
     setPriority(t.priority);
     setDueDate(t.dueDate);
     setDueTime(t.dueTime ?? '');
-    setEstimatedMinutes(String(t.estimatedMinutes));
+    setEstimatedMinutes(t.estimatedMinutes > 0 ? String(t.estimatedMinutes) : '');
     setRecurrence(t.recurrenceRule);
     setTaskHook(getTaskExplicitHook(t.description) ?? '');
     setIsLightRoutine(t.isLightRoutine);
@@ -173,7 +173,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
       priority,
       dueDate,
       dueTime: dueTime || undefined,
-      estimatedMinutes: Math.max(1, Number(estimatedMinutes) || 30),
+      estimatedMinutes: Math.max(0, Number(estimatedMinutes) || 0),
       completed: editingTask?.completed ?? false,
       completedAt: editingTask?.completedAt,
       isMit,
@@ -358,9 +358,11 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                 </div>
                 <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-[var(--text-muted)]">
                   <span>{task.category}</span>
-                  <span className="inline-flex items-center gap-1 tabular-nums">
-                    <Clock className="w-3 h-3" /> {task.estimatedMinutes}m
-                  </span>
+                  {task.estimatedMinutes > 0 && !/content creation|approach potential clients|family time|read a book/i.test(task.title) && (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Clock className="w-3 h-3" /> {task.estimatedMinutes >= 60 && task.estimatedMinutes % 60 === 0 ? `${task.estimatedMinutes / 60}h` : `${task.estimatedMinutes}m`}
+                    </span>
+                  )}
                   {(view === 'week' || view === 'history') && <span className="tabular-nums">{task.dueDate}</span>}
                   {task.dueTime && <span className="tabular-nums">{task.dueTime}</span>}
                   {(() => {
@@ -544,8 +546,8 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
             <Field label="Time (opt)">
               <Input type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} />
             </Field>
-            <Field label="Minutes">
-              <Input type="number" min="1" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(e.target.value)} />
+            <Field label="Minutes (opt)">
+              <Input type="number" min="0" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(e.target.value)} placeholder="Flexible" />
             </Field>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

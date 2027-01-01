@@ -57,7 +57,7 @@ export const QuickAddModal: React.FC = () => {
           category,
           priority: 'medium',
           dueDate: date,
-          estimatedMinutes: 30,
+          estimatedMinutes: 0,
           completed: false,
           isMit: false,
           isLightRoutine: false,
