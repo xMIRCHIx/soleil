@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { combineDateAndTimeISO, getCurrentTimeHHMM, getTodayISO, uid } from '../../lib/dates';
 import { rupeesToPaise } from '../../lib/money';
+import { TASK_HOOK_OPTIONS, encodeTaskHook } from '../../lib/taskLinks';
 import { useUpsertItem } from '../../hooks/useSoleilData';
 import { useAppStore } from '../../store/useAppStore';
-import { MOOD_OPTIONS, type MoodOption } from '../../types/domain';
+import { MOOD_OPTIONS, type MoodOption, type PageRoute } from '../../types/domain';
 import { Button, Field, Input, Modal, Select, Tabs, Textarea } from '../ui';
 
 export const QuickAddModal: React.FC = () => {
@@ -27,6 +28,7 @@ export const QuickAddModal: React.FC = () => {
   const [mood, setMood] = useState<MoodOption>('Peaceful');
   const [date, setDate] = useState(today);
   const [time, setTime] = useState(() => getCurrentTimeHHMM());
+  const [taskHook, setTaskHook] = useState<PageRoute | ''>('');
   const [busy, setBusy] = useState(false);
 
   const resetAndClose = () => {
@@ -36,6 +38,7 @@ export const QuickAddModal: React.FC = () => {
     setCategory('General');
     setDate(today);
     setTime(getCurrentTimeHHMM());
+    setTaskHook('');
     closeQuickAdd();
   };
 
@@ -50,7 +53,7 @@ export const QuickAddModal: React.FC = () => {
         await upsertTask.mutateAsync({
           id: uid('task'),
           title: title.trim(),
-          description: notes.trim(),
+          description: encodeTaskHook(notes.trim(), taskHook),
           category,
           priority: 'medium',
           dueDate: date,
@@ -253,6 +256,17 @@ export const QuickAddModal: React.FC = () => {
             </Field>
           )}
         </div>
+
+        {tab === 'task' && (
+          <Field label="Redirect hook (optional)" hint="Click task button to jump straight there">
+            <Select value={taskHook} onChange={(e) => setTaskHook(e.target.value as PageRoute | '')}>
+              <option value="">Auto-detect from task title</option>
+              {TASK_HOOK_OPTIONS.map((opt) => (
+                <option key={opt.route} value={opt.route}>{opt.label}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={resetAndClose}>Cancel</Button>

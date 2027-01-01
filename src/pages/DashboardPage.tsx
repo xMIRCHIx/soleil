@@ -43,6 +43,7 @@ import {
 } from '../lib/dates';
 import { formatINR } from '../lib/money';
 import { DEFAULT_DASHBOARD_WIDGETS, MOTIVATIONAL_QUOTES } from '../lib/seed';
+import { resolveTaskHook } from '../lib/taskLinks';
 import { useAppStore } from '../store/useAppStore';
 import { MOOD_OPTIONS, type DashboardWidgetConfig, type MoodOption, type SoleilDatabaseSnapshot } from '../types/domain';
 
@@ -273,9 +274,20 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
                   <p className="mt-2 text-sm text-[var(--text-muted)]">No tasks scheduled for today yet.</p>
                 )}
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setRoute('planner')}>
-                Planner <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
+              <div className="flex items-center gap-1.5">
+                {mitTask && (() => {
+                  const hook = resolveTaskHook(mitTask);
+                  if (!hook) return null;
+                  return (
+                    <Button variant="primary" size="sm" onClick={() => setRoute(hook.route)}>
+                      Open {hook.label} <ArrowRight className="w-3.5 h-3.5" />
+                    </Button>
+                  );
+                })()}
+                <Button variant="ghost" size="sm" onClick={() => setRoute('planner')}>
+                  Planner <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
             </div>
             <p className="font-editorial italic text-sm text-[var(--text-secondary)] border-t border-[var(--border)] pt-4 leading-relaxed">
               “{quote}”

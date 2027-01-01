@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  ExternalLink,
   Feather,
   GripVertical,
   Pause,
@@ -30,11 +31,13 @@ import {
 } from '../components/ui';
 import { useDeleteItem, useToggleTaskSync, useUpsertItem } from '../hooks/useSoleilData';
 import { addDaysISO, formatDisplayDate, getTodayISO, uid } from '../lib/dates';
+import { TASK_HOOK_OPTIONS, encodeTaskHook, resolveTaskHook, stripTaskHook } from '../lib/taskLinks';
 import { useAppStore } from '../store/useAppStore';
-import type { RecurrenceRule, SoleilDatabaseSnapshot, Task, TaskPriority } from '../types/domain';
+import type { PageRoute, RecurrenceRule, SoleilDatabaseSnapshot, Task, TaskPriority } from '../types/domain';
 
 export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) => {
   const pushToast = useAppStore((s) => s.pushToast);
+  const setRoute = useAppStore((s) => s.setRoute);
   const upsertTask = useUpsertItem('tasks');
   const deleteTask = useDeleteItem('tasks');
   const toggleTask = useToggleTaskSync();
@@ -61,6 +64,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const [dueTime, setDueTime] = useState('');
   const [estimatedMinutes, setEstimatedMinutes] = useState('30');
   const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
+  const [taskHook, setTaskHook] = useState<PageRoute | ''>('');
   const [isLightRoutine, setIsLightRoutine] = useState(false);
   const [isMit, setIsMit] = useState(false);
 
@@ -108,7 +112,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
     await upsertTask.mutateAsync({
       id: uid('task'),
       title: title.trim(),
-      description: '',
+      description: encodeTaskHook('', taskHook),
       category,
       priority,
       dueDate,
@@ -125,6 +129,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
     });
     setTitle('');
     setDueTime('');
+    setTaskHook('');
     setAddOpen(false);
     pushToast({ message: 'Task added.', tone: 'success' });
   };
@@ -274,7 +279,24 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                   </span>
                   {(view === 'week' || view === 'history') && <span className="tabular-nums">{task.dueDate}</span>}
                   {task.dueTime && <span className="tabular-nums">{task.dueTime}</span>}
+                  {(() => {
+                    const hook = resolveTaskHook(task);
+                    if (!hook) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setRoute(hook.route)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-semibold hover:opacity-85 cursor-pointer transition-opacity"
+                        title={`Open ${hook.label}`}
+                      >
+                        <ExternalLink className="w-2.5 h-2.5" /> Open {hook.label}
+                      </button>
+                    );
+                  })()}
                 </div>
+                {stripTaskHook(task.description) && (
+                  <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-1">{stripTaskHook(task.description)}</p>
+                )}
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
@@ -388,15 +410,25 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
               <Input type="number" min="1" value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(e.target.value)} />
             </Field>
           </div>
-          <Field label="Repeat">
-            <Select value={recurrence ?? ''} onChange={(e) => setRecurrence((e.target.value || null) as RecurrenceRule)}>
-              <option value="">One-time</option>
-              <option value="daily">Daily</option>
-              <option value="weekdays">Weekdays</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </Select>
-          </Field>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Repeat">
+              <Select value={recurrence ?? ''} onChange={(e) => setRecurrence((e.target.value || null) as RecurrenceRule)}>
+                <option value="">One-time</option>
+                <option value="daily">Daily</option>
+                <option value="weekdays">Weekdays</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </Select>
+            </Field>
+            <Field label="Redirect hook (optional)">
+              <Select value={taskHook} onChange={(e) => setTaskHook(e.target.value as PageRoute | '')}>
+                <option value="">Auto-detect from title</option>
+                {TASK_HOOK_OPTIONS.map((opt) => (
+                  <option key={opt.route} value={opt.route}>{opt.label}</option>
+                ))}
+              </Select>
+            </Field>
+          </div>
           <div className="flex flex-wrap gap-5 pt-1 text-xs">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={isMit} onChange={(e) => setIsMit(e.target.checked)} className="accent-[var(--accent)]" />
