@@ -412,9 +412,11 @@ export const AppShell: React.FC<{
           </div>
         </header>
 
-        {/* Page body — instant zero-overhead swap */}
+        {/* Page body — silky pure-GPU CSS entrance (zero JS blocking, zero lag) */}
         <main className="flex-1 px-3 sm:px-5 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12 max-w-[1380px] w-full mx-auto">
-          {children}
+          <div key={route} className="page-enter">
+            {children}
+          </div>
         </main>
       </div>
 

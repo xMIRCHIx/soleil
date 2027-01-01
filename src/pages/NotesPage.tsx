@@ -301,8 +301,8 @@ export const NotesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                 className="w-full bg-transparent font-editorial text-3xl sm:text-4xl font-semibold text-[var(--text)] placeholder:text-[var(--text-muted)]/60 focus:outline-none"
               />
 
-              {/* Easy-access Date & Tags strip */}
-              <div className="flex flex-wrap items-center gap-2 pb-2 no-print">
+              {/* Easy-access Date & Tags strip — crisp single row on desktop */}
+              <div className="grid grid-cols-1 sm:grid-cols-[165px_1fr] gap-2 pb-2 no-print">
                 <Input
                   type="date"
                   value={date}
@@ -310,16 +310,16 @@ export const NotesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                     setDate(e.target.value);
                     void persist(activeNote, { entryDate: e.target.value });
                   }}
-                  className="w-auto h-8 text-xs rounded-xl"
+                  className="h-9 text-xs rounded-xl tabular-nums"
                 />
-                <div className="relative flex-1 min-w-[160px] max-w-xs">
-                  <Tag className="w-3 h-3 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <div className="relative">
+                  <Tag className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                   <Input
                     value={tags}
                     onChange={(e) => setTags(e.target.value)}
                     onBlur={() => void persist(activeNote)}
                     placeholder="Tags: Ideas, Work, Learning"
-                    className="h-8 pl-7 text-xs rounded-xl"
+                    className="h-9 pl-8 text-xs rounded-xl"
                   />
                 </div>
               </div>
