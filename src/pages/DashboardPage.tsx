@@ -46,6 +46,16 @@ import { DEFAULT_DASHBOARD_WIDGETS, MOTIVATIONAL_QUOTES } from '../lib/seed';
 import { useAppStore } from '../store/useAppStore';
 import { MOOD_OPTIONS, type DashboardWidgetConfig, type MoodOption, type SoleilDatabaseSnapshot } from '../types/domain';
 
+const LiveClock: React.FC<{ timezone: string }> = React.memo(({ timezone }) => {
+  const [clock, setClock] = useState(() => formatLiveClock(timezone, new Date()));
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(formatLiveClock(timezone, new Date())), 1000);
+    return () => window.clearInterval(id);
+  }, [timezone]);
+  return <span className="font-medium text-[var(--text-secondary)]">{clock}</span>;
+});
+LiveClock.displayName = 'LiveClock';
+
 export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) => {
   const setRoute = useAppStore((s) => s.setRoute);
   const setSelectedDate = useAppStore((s) => s.setSelectedDate);
@@ -59,11 +69,12 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
   const updateProfile = useUpdateProfile();
 
   const tz = data.profile.timezone || 'Asia/Kolkata';
-  const [now, setNow] = useState(() => new Date());
   const [customizing, setCustomizing] = useState(false);
 
+  // Only recalculate date/greeting once per minute — NOT every second!
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -83,7 +94,6 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
 
   const yearProg = getYearProgress(activeYear, todayISO);
   const greeting = getGreeting(tz, now);
-  const liveClock = formatLiveClock(tz, now);
 
   const quote = MOTIVATIONAL_QUOTES[yearProg.dayOfYear % MOTIVATIONAL_QUOTES.length];
 
@@ -603,7 +613,7 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs text-[var(--text-muted)] tabular-nums">
-            {formatDisplayDate(todayISO)} · <span className="font-medium text-[var(--text-secondary)]">{liveClock}</span>
+            {formatDisplayDate(todayISO)} · <LiveClock timezone={tz} />
           </p>
           <h1 className="font-editorial text-3xl sm:text-4xl font-medium text-[var(--text)] mt-1">
             {greeting}, {data.profile.displayName || 'Aryan'}.

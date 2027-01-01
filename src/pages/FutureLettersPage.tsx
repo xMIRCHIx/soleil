@@ -61,8 +61,9 @@ export const FutureLettersPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ 
   const [newTitle, setNewTitle] = useState('');
   const [newOpenDate, setNewOpenDate] = useState('2028-01-01');
 
+  // Only update countdown once every 30s unless opened (stops 1s full-page editor re-renders)
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(id);
   }, []);
 

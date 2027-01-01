@@ -15,7 +15,7 @@ export const ContributionHeatmap: React.FC<{
   cells: HeatmapCell[];
   year: number;
   onSelectDate?: (date: string) => void;
-}> = ({ cells, year, onSelectDate }) => {
+}> = React.memo(({ cells, year, onSelectDate }) => {
   const { weeks, monthLabels } = useMemo(() => {
     if (cells.length === 0) return { weeks: [], monthLabels: [] };
     const startOffset = getWeekdayIndex(cells[0].date); // 0=Sun
@@ -105,4 +105,5 @@ export const ContributionHeatmap: React.FC<{
       </div>
     </div>
   );
-};
+});
+ContributionHeatmap.displayName = 'ContributionHeatmap';

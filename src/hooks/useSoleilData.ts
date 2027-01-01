@@ -4,18 +4,45 @@ import { getTodayISO } from '../lib/dates';
 import { useAppStore } from '../store/useAppStore';
 import type { HabitStatus, Profile, SoleilDatabaseSnapshot } from '../types/domain';
 
+const CACHE_PREFIX = 'soleil_swr_cache_v1_';
+
+function readCachedSnapshot(userId: string): SoleilDatabaseSnapshot | undefined {
+  try {
+    const raw = localStorage.getItem(`${CACHE_PREFIX}${userId}`);
+    return raw ? (JSON.parse(raw) as SoleilDatabaseSnapshot) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeCachedSnapshot(userId: string, snapshot: SoleilDatabaseSnapshot) {
+  try {
+    localStorage.setItem(`${CACHE_PREFIX}${userId}`, JSON.stringify(snapshot));
+  } catch {
+    // ignore quota
+  }
+}
+
+export function writeSoleilCache(userId: string, snapshot: SoleilDatabaseSnapshot) {
+  writeCachedSnapshot(userId, snapshot);
+}
+
 export function useSoleilSnapshot() {
   const user = useAppStore((s) => s.user);
   return useQuery<SoleilDatabaseSnapshot>({
     queryKey: ['soleil', user?.id],
     enabled: Boolean(user?.id),
+    initialData: () => (user?.id ? readCachedSnapshot(user.id) : undefined),
+    initialDataUpdatedAt: () => (user?.id && readCachedSnapshot(user.id) ? Date.now() - 1000 * 60 * 5 : 0),
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
       const today = getTodayISO();
-      await repository.ensureRecurringTasksForDate(user.id, today);
-      return repository.loadSnapshot(user.id);
+      const snapshot = await repository.loadSnapshot(user.id);
+      writeCachedSnapshot(user.id, snapshot);
+      void repository.ensureRecurringTasksForDate(user.id, today);
+      return snapshot;
     },
-    staleTime: 1000 * 60 * 60, // Never refetch just from switching browser tabs
+    staleTime: 1000 * 60 * 60, // Never refetch on tab switch
     gcTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

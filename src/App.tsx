@@ -4,7 +4,7 @@ import { AuthScreen } from './components/layout/AuthScreen';
 import { LockScreen } from './components/layout/LockScreen';
 import { repository } from './data';
 import { useInactivityLock } from './hooks/useInactivityLock';
-import { useSoleilSnapshot } from './hooks/useSoleilData';
+import { useSoleilSnapshot, writeSoleilCache } from './hooks/useSoleilData';
 import { BooksLearningPage } from './pages/BooksLearningPage';
 import { ContentPage } from './pages/ContentPage';
 import { CrmPage } from './pages/CrmPage';
@@ -60,6 +60,13 @@ export const App: React.FC = () => {
       setHideAmounts(Boolean(data.profile.hideAmounts));
     }
   }, [data?.profile?.id, setHideAmounts]);
+
+  // Keep instant local SWR cache fresh without blocking UI
+  useEffect(() => {
+    if (!user?.id || !data) return;
+    const id = window.setTimeout(() => writeSoleilCache(user.id, data), 600);
+    return () => window.clearTimeout(id);
+  }, [user?.id, data]);
 
   useInactivityLock(Boolean(data?.profile.appPinHash), data?.profile.inactivityLockMinutes ?? 15);
 
