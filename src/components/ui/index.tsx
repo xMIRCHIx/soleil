@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -99,7 +100,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      'w-full h-10 px-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors',
+      'w-full h-10 px-3.5 rounded-xl bg-[var(--surface-2)]/65 border border-[var(--border-subtle)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-soft)] transition-all',
       className,
     )}
     {...props}
@@ -114,7 +115,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      'w-full min-h-[88px] px-3.5 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors resize-y',
+      'w-full min-h-[88px] px-3.5 py-2.5 rounded-xl bg-[var(--surface-2)]/65 border border-[var(--border-subtle)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-soft)] transition-all resize-y',
       className,
     )}
     {...props}
@@ -129,7 +130,7 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = (
 }) => (
   <select
     className={cn(
-      'w-full h-10 px-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors',
+      'w-full h-10 px-3 rounded-xl bg-[var(--surface-2)]/65 border border-[var(--border-subtle)] text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-soft)] transition-all',
       className,
     )}
     {...props}
@@ -213,11 +214,11 @@ export const Modal: React.FC<{
     xl: 'max-w-4xl',
   };
 
-  return (
+  const modalTree = (
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print scrim-lock"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 no-print scrim-lock"
           role="dialog"
           aria-modal="true"
         >
@@ -225,22 +226,23 @@ export const Modal: React.FC<{
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
             onClick={onClose}
             onWheel={(e) => e.preventDefault()}
-            className="absolute inset-0 bg-black/45 backdrop-blur-[4px] scrim-lock"
+            className="absolute inset-0 bg-black/55 scrim-lock"
           />
           <motion.div
-            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            initial={{ opacity: 0, y: 14, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'relative z-10 w-full max-h-[88vh] overflow-y-auto scroll-isolate rounded-3xl glass-dock shadow-[var(--shadow-lg)]',
+              'relative z-10 w-full max-h-[88vh] overflow-y-auto scroll-isolate rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)]',
               widths[width],
             )}
           >
             {(title || subtitle) && (
-              <div className="sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface)]/80 backdrop-blur-xl">
+              <div className="sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-solid)]/95">
                 <div>
                   {title && <h2 className="font-editorial text-xl font-medium text-[var(--text)]">{title}</h2>}
                   {subtitle && <p className="text-xs text-[var(--text-muted)] mt-0.5">{subtitle}</p>}
@@ -256,6 +258,9 @@ export const Modal: React.FC<{
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(modalTree, document.body);
 };
 
 export const ConfirmDialog: React.FC<{

@@ -237,27 +237,54 @@
     font-family: inherit;
   }
 
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+  }
+
+  select option {
+    background-color: var(--surface-solid);
+    color: var(--text);
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 }
 
-/* Ultra-fast Apple-style frosted panels (zero per-card backdrop-filter GPU readback) */
+/* Default: light native controls */
+:root {
+  color-scheme: light;
+}
+.dark,
+[data-theme="chand-sitare"],
+[data-theme="obsidian"] {
+  color-scheme: dark;
+}
+
+/* Ultra-fast Apple-style crystal panels (specular top edge, zero per-card blur lag) */
 .glass-panel {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border);
   box-shadow: var(--shadow-sm);
   contain: layout style;
 }
 
-/* Lightweight frosted blur reserved strictly for the single floating header/dock/modals */
+.dark .glass-panel,
+[data-theme="chand-sitare"] .glass-panel {
+  border-top-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Lightweight frosted blur reserved strictly for floating top bar & mobile dock */
 .glass-dock {
   background: var(--surface-solid);
-  background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+  background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--border);
   box-shadow: var(--shadow-md);
 }
 

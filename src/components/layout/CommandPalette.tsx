@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookOpen,
@@ -105,24 +106,25 @@ export const CommandPalette: React.FC = () => {
     return { pages, actions };
   }, [query, theme, openQuickAdd, setRoute, setTheme, setThemeStudioOpen]);
 
-  return (
+  const paletteTree = (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[80] flex items-start justify-center pt-[12vh] px-4 no-print scrim-lock">
+        <div className="fixed inset-0 z-[105] flex items-start justify-center pt-[12vh] px-4 no-print scrim-lock">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
             onClick={() => setOpen(false)}
             onWheel={(e) => e.preventDefault()}
-            className="absolute inset-0 bg-black/45 backdrop-blur-[4px] scrim-lock"
+            className="absolute inset-0 bg-black/55 scrim-lock"
           />
           <motion.div
             initial={{ opacity: 0, y: -10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-            className="relative z-10 w-full max-w-xl rounded-3xl glass-dock shadow-[var(--shadow-lg)] overflow-hidden"
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 w-full max-w-xl rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden"
           >
             <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
               <Search className="w-4 h-4 text-[var(--text-muted)]" />
@@ -198,4 +200,7 @@ export const CommandPalette: React.FC = () => {
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(paletteTree, document.body);
 };
