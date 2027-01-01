@@ -105,22 +105,15 @@ export const AppShell: React.FC<{
                 onClick={() => setRoute(item.route)}
                 title={compact ? item.label : undefined}
                 className={cn(
-                  'relative w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[13px] font-medium transition-colors cursor-pointer active:scale-[0.98]',
+                  'relative w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[13px] font-medium transition-colors duration-100 cursor-pointer active:scale-[0.98]',
                   compact && 'justify-center px-0',
                   active
-                    ? 'text-[var(--accent)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text)]',
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/20'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]/70 hover:text-[var(--text)] border border-transparent',
                 )}
               >
-                {active && (
-                  <motion.span
-                    layoutId="sidebarActivePill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                    className="absolute inset-0 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/20"
-                  />
-                )}
-                <Icon className="relative z-10 w-[17px] h-[17px] shrink-0" />
-                {!compact && <span className="relative z-10 truncate">{item.label}</span>}
+                <Icon className="w-[17px] h-[17px] shrink-0" />
+                {!compact && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
@@ -206,81 +199,78 @@ export const AppShell: React.FC<{
         </div>
       </aside>
 
-      {/* Mobile full drawer — strictly locks background scrolling & captures focus */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <div
-            className="fixed inset-0 z-50 lg:hidden no-print scrim-lock"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Navigation menu"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setMobileMenuOpen(false)}
-              onWheel={(e) => e.preventDefault()}
-              className="absolute inset-0 bg-black/45 backdrop-blur-[4px] scrim-lock"
-            />
-            <motion.aside
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 420, damping: 38 }}
-              className="relative z-10 w-[290px] max-w-[84vw] h-full glass-dock rounded-r-3xl flex flex-col overflow-hidden"
-            >
-              <div className="h-16 px-4 shrink-0 flex items-center justify-between border-b border-[var(--border-subtle)]">
-                <SoleilLogo size={28} subtitle="Personal Life OS" />
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2 rounded-xl text-[var(--text-muted)] hover:bg-[var(--surface-2)] active:scale-95 transition-transform"
-                  aria-label="Close menu"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              {navContent(false)}
-              <div className="p-3 shrink-0 border-t border-[var(--border-subtle)] space-y-1">
-                {!isInstalled && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setInstallModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-semibold text-[var(--accent)] bg-[var(--accent-soft)] hover:opacity-90 active:scale-[0.98] transition-all"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Install App (Shortcut)</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setThemeStudioOpen(true);
-                  }}
-                  className="w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-medium text-[var(--secondary)] hover:bg-[var(--secondary-soft)] active:scale-[0.98] transition-all"
-                >
-                  <Palette className="w-4 h-4" />
-                  <span>Theme Studio</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--surface-2)] active:scale-[0.98] transition-all"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            </motion.aside>
-          </div>
+      {/* Mobile full drawer — pure GPU translate3d, zero backdrop-filter during slide (120fps) */}
+      <div
+        className={cn(
+          'fixed inset-0 z-50 lg:hidden no-print scrim-lock transition-opacity duration-200',
+          mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
         )}
-      </AnimatePresence>
+        role="dialog"
+        aria-modal={mobileMenuOpen}
+        aria-hidden={!mobileMenuOpen}
+        aria-label="Navigation menu"
+      >
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          onWheel={(e) => e.preventDefault()}
+          className="absolute inset-0 bg-black/45 scrim-lock"
+        />
+        <aside
+          style={{
+            transform: mobileMenuOpen ? 'translate3d(0,0,0)' : 'translate3d(-102%,0,0)',
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'transform',
+          }}
+          className="relative z-10 w-[286px] max-w-[84vw] h-full bg-[var(--surface-solid)] border-r border-[var(--border-subtle)] shadow-[var(--shadow-lg)] rounded-r-3xl flex flex-col overflow-hidden"
+        >
+          <div className="h-16 px-4 shrink-0 flex items-center justify-between border-b border-[var(--border-subtle)]">
+            <SoleilLogo size={28} subtitle="Personal Life OS" />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2 rounded-xl text-[var(--text-muted)] hover:bg-[var(--surface-2)] active:scale-95 transition-transform"
+              aria-label="Close menu"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {navContent(false)}
+          <div className="p-3 shrink-0 border-t border-[var(--border-subtle)] space-y-1">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setInstallModalOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-semibold text-[var(--accent)] bg-[var(--accent-soft)] hover:opacity-90 active:scale-[0.98] transition-all"
+              >
+                <Download className="w-4 h-4" />
+                <span>Install App (Shortcut)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setThemeStudioOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-medium text-[var(--secondary)] hover:bg-[var(--secondary-soft)] active:scale-[0.98] transition-all"
+            >
+              <Palette className="w-4 h-4" />
+              <span>Theme Studio</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--surface-2)] active:scale-[0.98] transition-all"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </aside>
+      </div>
 
       {/* Main area */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
