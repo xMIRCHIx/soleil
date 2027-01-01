@@ -13,6 +13,7 @@ import {
   Feather,
   Heart,
   IndianRupee,
+  Moon,
   Palette,
   Scale,
   SlidersHorizontal,
@@ -21,6 +22,8 @@ import {
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ContributionHeatmap } from '../components/charts/ContributionHeatmap';
 import { ProgressRing } from '../components/charts/ProgressRing';
+import { AccomplishmentsSection } from '../components/daily/AccomplishmentsSection';
+import { CloseMyDayModal } from '../components/daily/CloseMyDayModal';
 import { Badge, Button, Card, Modal, ProgressBar, cn } from '../components/ui';
 import {
   useToggleTaskSync,
@@ -71,6 +74,7 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
 
   const tz = data.profile.timezone || 'Asia/Kolkata';
   const [customizing, setCustomizing] = useState(false);
+  const [closeDayOpen, setCloseDayOpen] = useState(false);
 
   // Only recalculate date/greeting once per minute — NOT every second!
   const [now, setNow] = useState(() => new Date());
@@ -643,6 +647,9 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="sm" onClick={() => setCloseDayOpen(true)}>
+            <Moon className="w-3.5 h-3.5" /> Close My Day
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => setRoute('notes')}>
             <StickyNote className="w-3.5 h-3.5" /> Notes
           </Button>
@@ -662,7 +669,24 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
       <ProgressBar value={yearProg.percentage} height="sm" />
 
       {/* Dynamic ordered widgets */}
-      <div className="space-y-5">{widgets.map(renderWidget)}</div>
+      <div className="space-y-5">
+        {widgets.map((w) => (
+          <React.Fragment key={w.id}>
+            {renderWidget(w)}
+            {w.id === 'focus' && (
+              <AccomplishmentsSection data={data} activeDate={todayISO} compact />
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {/* End-of-Day Summary Modal */}
+      <CloseMyDayModal
+        open={closeDayOpen}
+        onClose={() => setCloseDayOpen(false)}
+        data={data}
+        defaultDate={todayISO}
+      />
 
       {/* Widget customization modal */}
       <Modal

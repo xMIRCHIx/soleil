@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Printer, Sparkles } from 'lucide-react';
+import { Award, Printer, Sparkles } from 'lucide-react';
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
+  Badge,
   Button,
   Card,
   Field,
@@ -9,7 +11,7 @@ import {
   Textarea,
 } from '../components/ui';
 import { useUpsertItem } from '../hooks/useSoleilData';
-import { calculateFinanceSummary, calculatePeriodStats } from '../lib/analytics';
+import { calculateFinanceSummary, calculatePeriodStats, calculateWeeklyPerformance } from '../lib/analytics';
 import { addDaysISO, getDaysInMonth, getISOWeekKey, getMonthKey, getTodayISO, uid } from '../lib/dates';
 import { triggerPrintPDF } from '../lib/export';
 import { formatINR } from '../lib/money';
@@ -43,6 +45,17 @@ export const ReviewsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   }, [tab, todayISO, monthKey, activeYear]);
 
   const stats = useMemo(() => calculatePeriodStats(data, range.start, range.end), [data, range]);
+  const weeklyPerf = useMemo(
+    () => calculateWeeklyPerformance(data, range.start, range.end),
+    [data, range],
+  );
+  const yearlyWins = useMemo(
+    () =>
+      (data.accomplishments ?? [])
+        .filter((a) => Boolean(a.winBadge) && a.entryDate.startsWith(`${activeYear}-`))
+        .sort((a, b) => b.entryDate.localeCompare(a.entryDate)),
+    [data.accomplishments, activeYear],
+  );
   const yearPlan = data.yearPlans.find((y) => y.year === activeYear) ?? {
     year: activeYear,
     incomeTargetPaise: 50000000,
@@ -136,6 +149,7 @@ export const ReviewsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
               ['Videos Published', `${stats.videosPublished}`],
               ['Places Visited', `${stats.placesVisited}`],
               ['Diary Entries', `${stats.diaryEntries}`],
+              ['Personal Wins', `${yearlyWins.length}`],
             ].map(([label, val]) => (
               <div key={label} className="space-y-0.5">
                 <p className="text-[11px] opacity-75">{label}</p>
@@ -144,6 +158,123 @@ export const ReviewsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
             ))}
           </div>
         </Card>
+      )}
+
+      {tab === 'yearly' && yearlyWins.length > 0 && (
+        <Card className="p-6 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-editorial text-xl font-medium flex items-center gap-2">
+              <Award className="w-5 h-5 text-[var(--secondary)]" /> Personal Wins & Milestones ({yearlyWins.length})
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {yearlyWins.map((w) => (
+              <div key={w.id} className="p-3.5 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] tabular-nums text-[var(--text-muted)]">{w.entryDate}</span>
+                  <Badge tone="warm">{w.winBadge}</Badge>
+                </div>
+                <p className="text-sm font-medium text-[var(--text)]">{w.title}</p>
+                <p className="text-[11px] text-[var(--text-muted)]">{w.category}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {tab === 'weekly' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="p-5 sm:p-6 space-y-4">
+            <div>
+              <h3 className="font-editorial text-xl font-medium">Planned vs Actual Work</h3>
+              <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
+                Unplanned productive work matters just as much as planned tasks. A skipped task never erases what you actually built.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)]">
+                <p className="text-[11px] text-[var(--text-muted)]">Planned done</p>
+                <p className="text-xl font-semibold tabular-nums mt-0.5">
+                  {weeklyPerf.plannedCompleted}
+                  <span className="text-xs font-normal text-[var(--text-muted)]">/{weeklyPerf.plannedTotal}</span>
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)]">
+                <p className="text-[11px] text-[var(--text-muted)]">Unplanned wins</p>
+                <p className="text-xl font-semibold tabular-nums mt-0.5 text-[var(--secondary)]">
+                  {weeklyPerf.unplannedCount}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)]">
+                <p className="text-[11px] text-[var(--text-muted)]">Tracked time</p>
+                <p className="text-xl font-semibold tabular-nums mt-0.5">
+                  {Math.round((weeklyPerf.totalTrackedMinutes / 60) * 10) / 10}h
+                </p>
+              </div>
+            </div>
+
+            {weeklyPerf.skillsDeveloped.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  Skills practiced
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {weeklyPerf.skillsDeveloped.map((skill) => (
+                    <Badge key={skill} tone="accent">{skill}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {weeklyPerf.wins.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--secondary)] flex items-center gap-1">
+                  <Award className="w-3.5 h-3.5" /> Wins this week
+                </p>
+                <ul className="space-y-1.5 text-xs">
+                  {weeklyPerf.wins.map((w) => (
+                    <li key={w.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate">{w.title}</span>
+                      <Badge tone="warm">{w.winBadge}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-5 sm:p-6 space-y-4">
+            <div>
+              <h3 className="font-editorial text-xl font-medium">Time Across Categories</h3>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Combined tracked hours from completed tasks and unplanned accomplishments (excluding sleep).
+              </p>
+            </div>
+            {weeklyPerf.timeByCategory.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] py-10 text-center">
+                Log durations on tasks or “What I Did Today” items to see your time distribution.
+              </p>
+            ) : (
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={weeklyPerf.timeByCategory} layout="vertical" margin={{ left: 10, right: 16 }}>
+                    <XAxis type="number" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} unit="h" />
+                    <YAxis type="category" dataKey="category" width={108} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'var(--surface)',
+                        border: '1px solid var(--border)',
+                        borderRadius: '12px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar dataKey="hours" name="Hours" fill="var(--accent)" radius={[0, 6, 6, 0]} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </Card>
+        </div>
       )}
 
       {/* Auto-calculated summary metrics */}

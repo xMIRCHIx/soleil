@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarHeart, MapPin, Plus, Shuffle, Sparkles, Star, Trash2, Users } from 'lucide-react';
+import { Award, CalendarHeart, MapPin, Plus, Shuffle, Sparkles, Star, Trash2, Users } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -33,6 +33,7 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
 
   const todayISO = getTodayISO(data.profile.timezone || 'Asia/Kolkata');
   const [tab, setTab] = useState<'dreams' | 'memories'>('dreams');
+  const [jarFilter, setJarFilter] = useState<'all' | 'memories' | 'wins'>('all');
   const [dreamModal, setDreamModal] = useState(false);
   const [editingDream, setEditingDream] = useState<Dream | null>(null);
   const [memModal, setMemModal] = useState(false);
@@ -64,6 +65,14 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
           m.location !== '__SOLEIL_EVENT__',
       ),
     [data.memories],
+  );
+
+  const personalWins = useMemo(
+    () =>
+      (data.accomplishments ?? [])
+        .filter((a) => Boolean(a.winBadge))
+        .sort((a, b) => b.entryDate.localeCompare(a.entryDate)),
+    [data.accomplishments],
   );
 
   const onThisDay = useMemo(
@@ -173,7 +182,7 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
         onChange={(v) => setTab(v as 'dreams' | 'memories')}
         options={[
           { value: 'dreams', label: 'Dream Board', count: data.dreams.length },
-          { value: 'memories', label: 'Memory Jar', count: pureMemories.length },
+          { value: 'memories', label: 'Memory Jar', count: pureMemories.length + personalWins.length },
         ]}
       />
 
@@ -215,7 +224,31 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
         </div>
       ) : (
         <div className="space-y-5">
-          {onThisDay.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ['all', `All (${pureMemories.length + personalWins.length})`],
+                ['memories', `Memories (${pureMemories.length})`],
+                ['wins', `Personal Wins (${personalWins.length})`],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setJarFilter(val)}
+                className={cn(
+                  'px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors',
+                  jarFilter === val
+                    ? 'bg-[var(--accent)] text-[var(--accent-text)] border-transparent'
+                    : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-secondary)]',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {onThisDay.length > 0 && jarFilter !== 'wins' && (
             <Card className="p-5 bg-[var(--secondary-soft)]/40 border-[var(--secondary)]/30 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--secondary)] flex items-center gap-1.5">
                 <CalendarHeart className="w-3.5 h-3.5" /> On This Day
@@ -226,41 +259,92 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
             </Card>
           )}
 
-          {pureMemories.length === 0 ? (
+          {(jarFilter === 'all' ? pureMemories.length + personalWins.length : jarFilter === 'memories' ? pureMemories.length : personalWins.length) === 0 ? (
             <EmptyState
               icon={<Sparkles className="w-5 h-5" />}
-              title="Your Memory Jar is waiting"
-              description="Save a quiet laugh, a trip, a proud evening, or a moment with family."
-              action={<Button variant="primary" onClick={() => setMemModal(true)}><Plus className="w-4 h-4" /> Add first memory</Button>}
+              title={jarFilter === 'wins' ? 'No Personal Wins marked yet' : 'Your Memory Jar is waiting'}
+              description={
+                jarFilter === 'wins'
+                  ? 'Mark any entry in “What I Did Today” as a Small Win, Major Achievement, Milestone, Beautiful Memory, or First Time Experience.'
+                  : 'Save a quiet laugh, a trip, a proud evening, or a moment with family.'
+              }
+              action={
+                jarFilter !== 'wins' ? (
+                  <Button variant="primary" onClick={() => setMemModal(true)}>
+                    <Plus className="w-4 h-4" /> Add first memory
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[...pureMemories].sort((a, b) => b.memoryDate.localeCompare(a.memoryDate)).map((m) => (
-                <Card key={m.id} className="overflow-hidden flex flex-col">
-                  {m.photoDataUrl && (
-                    <img src={m.photoDataUrl} alt={m.title} className="w-full h-44 object-cover" />
-                  )}
-                  <div className="p-5 space-y-2.5 flex-1 flex flex-col">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-handwriting text-lg text-[var(--secondary)]">{m.memoryDate}</span>
-                      <div className="flex gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => upsertMemory.mutate({ ...m, isFavorite: !m.isFavorite })}>
-                          <Star className={cn('w-3.5 h-3.5', m.isFavorite && 'text-[var(--secondary)] fill-current')} />
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => deleteMemory.mutate(m.id)}>
-                          <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
-                        </Button>
-                      </div>
-                    </div>
-                    <h3 className="font-editorial text-lg font-medium">{m.title}</h3>
-                    {m.story && <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{m.story}</p>}
-                    <div className="flex flex-wrap gap-2 mt-auto pt-2 text-[11px] text-[var(--text-muted)]">
-                      {m.location && <Badge tone="outline"><MapPin className="w-2.5 h-2.5" /> {m.location}</Badge>}
-                      {m.people && <Badge tone="outline"><Users className="w-2.5 h-2.5" /> {m.people}</Badge>}
-                    </div>
+            <div className="space-y-6">
+              {jarFilter !== 'memories' && personalWins.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--secondary)] flex items-center gap-1.5">
+                    <Award className="w-3.5 h-3.5" /> Personal Wins & Milestones
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {personalWins.map((w) => (
+                      <Card key={w.id} className="p-5 space-y-2.5 flex flex-col border-[var(--secondary)]/30">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-handwriting text-lg text-[var(--secondary)]">{w.entryDate}</span>
+                          <Badge tone="warm">{w.winBadge}</Badge>
+                        </div>
+                        <h3 className="font-editorial text-lg font-medium">{w.title}</h3>
+                        {w.description && (
+                          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{w.description}</p>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-2 text-[11px] text-[var(--text-muted)]">
+                          <Badge tone="outline">{w.category}</Badge>
+                          <span className="inline-flex items-center gap-0.5 text-[var(--secondary)]">
+                            {Array.from({ length: w.satisfaction }).map((_, i) => (
+                              <Star key={i} className="w-3 h-3 fill-current" />
+                            ))}
+                          </span>
+                        </div>
+                      </Card>
+                    ))}
                   </div>
-                </Card>
-              ))}
+                </div>
+              )}
+
+              {jarFilter !== 'wins' && pureMemories.length > 0 && (
+                <div className="space-y-3">
+                  {jarFilter === 'all' && personalWins.length > 0 && (
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> Saved Memories
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {[...pureMemories].sort((a, b) => b.memoryDate.localeCompare(a.memoryDate)).map((m) => (
+                      <Card key={m.id} className="overflow-hidden flex flex-col">
+                        {m.photoDataUrl && (
+                          <img src={m.photoDataUrl} alt={m.title} className="w-full h-44 object-cover" />
+                        )}
+                        <div className="p-5 space-y-2.5 flex-1 flex flex-col">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-handwriting text-lg text-[var(--secondary)]">{m.memoryDate}</span>
+                            <div className="flex gap-1">
+                              <Button variant="ghost" size="icon" onClick={() => upsertMemory.mutate({ ...m, isFavorite: !m.isFavorite })}>
+                                <Star className={cn('w-3.5 h-3.5', m.isFavorite && 'text-[var(--secondary)] fill-current')} />
+                              </Button>
+                              <Button variant="ghost" size="icon" onClick={() => deleteMemory.mutate(m.id)}>
+                                <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
+                              </Button>
+                            </div>
+                          </div>
+                          <h3 className="font-editorial text-lg font-medium">{m.title}</h3>
+                          {m.story && <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{m.story}</p>}
+                          <div className="flex flex-wrap gap-2 mt-auto pt-2 text-[11px] text-[var(--text-muted)]">
+                            {m.location && <Badge tone="outline"><MapPin className="w-2.5 h-2.5" /> {m.location}</Badge>}
+                            {m.people && <Badge tone="outline"><Users className="w-2.5 h-2.5" /> {m.people}</Badge>}
+                          </div>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

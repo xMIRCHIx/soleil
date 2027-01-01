@@ -472,5 +472,7 @@ export function createInitialSeedSnapshot(userId = 'local-aryan', email?: string
     dreams,
     memories: [],
     reviews: [],
+    accomplishments: [],
+    dailySummaries: [],
   };
 }

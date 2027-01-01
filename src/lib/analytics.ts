@@ -3,6 +3,8 @@ import type {
   Book,
   Client,
   ContentItem,
+  DailyAccomplishment,
+  DailySummaryMetrics,
   DiaryEntry,
   Goal,
   Habit,
@@ -460,4 +462,122 @@ export function getContentStats(items: ContentItem[], year: number) {
   const totalViews = items.reduce((acc, c) => acc + c.views, 0);
   const totalEngagement = items.reduce((acc, c) => acc + c.likes + c.comments + c.shares, 0);
   return { published, totalViews, totalEngagement };
+}
+
+/**
+ * Computes real End-of-Day summary metrics for a single date without double-counting
+ * planned completed tasks and unplanned accomplishments.
+ */
+export function calculateDailySummaryMetrics(
+  data: SoleilDatabaseSnapshot,
+  dateISO: string,
+): DailySummaryMetrics {
+  const dayTasks = data.tasks.filter((t) => t.dueDate === dateISO);
+  const plannedCompletedTasks = dayTasks.filter((t) => t.completed);
+  const unplanned = (data.accomplishments ?? []).filter((a) => a.entryDate === dateISO);
+
+  const studyTasksMin = plannedCompletedTasks
+    .filter((t) => /study|skill|english|college|learn/i.test(t.title))
+    .reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
+  const studyUnplannedMin = unplanned
+    .filter((a) => a.category === 'Learning')
+    .reduce((sum, a) => sum + (a.minutesSpent || 0), 0);
+
+  const exerciseTasksMin = plannedCompletedTasks
+    .filter((t) => /exercise|workout|gym|run|walk|stadium/i.test(t.title))
+    .reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
+  const exerciseUnplannedMin = unplanned
+    .filter((a) => a.category === 'Fitness')
+    .reduce((sum, a) => sum + (a.minutesSpent || 0), 0);
+
+  // Exclude Sleep (480m) from "productive tracked time" so it reflects real focused effort
+  const plannedProductiveMin = plannedCompletedTasks
+    .filter((t) => !/sleep/i.test(t.title))
+    .reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
+  const unplannedProductiveMin = unplanned.reduce((sum, a) => sum + (a.minutesSpent || 0), 0);
+
+  const readHabit = data.habits.find((h) => /read/i.test(h.name));
+  const readLog = readHabit
+    ? data.habitLogs.find((l) => l.habitId === readHabit.id && l.logDate === dateISO && l.status === 'completed')
+    : undefined;
+
+  const clientHabit = data.habits.find((h) => /client|approach/i.test(h.name));
+  const clientLog = clientHabit
+    ? data.habitLogs.find((l) => l.habitId === clientHabit.id && l.logDate === dateISO && l.status === 'completed')
+    : undefined;
+  const crmToday = data.clients.filter((c) => (c.contactedDate || c.createdAt.slice(0, 10)) === dateISO).length;
+
+  const incomeReceivedPaise = data.transactions
+    .filter((t) => t.txType === 'income' && t.txDate === dateISO)
+    .reduce((acc, t) => safeAddPaise(acc, t.amountPaise), 0);
+
+  const expensesPaise = data.transactions
+    .filter((t) => t.txType === 'expense' && t.txDate === dateISO)
+    .reduce((acc, t) => safeAddPaise(acc, t.amountPaise), 0);
+
+  const mood = data.moodLogs.find((m) => m.logDate === dateISO)?.mood;
+
+  return {
+    plannedTotal: dayTasks.length,
+    plannedCompleted: plannedCompletedTasks.length,
+    unplannedCount: unplanned.length,
+    totalProductiveMinutes: plannedProductiveMin + unplannedProductiveMin,
+    studyMinutes: studyTasksMin + studyUnplannedMin,
+    exerciseMinutes: exerciseTasksMin + exerciseUnplannedMin,
+    pagesRead: readLog ? Number(readLog.value || readHabit?.targetValue || 10) : 0,
+    clientsApproached: Math.max(crmToday, clientLog ? Number(clientLog.value || 5) : 0),
+    incomeReceivedPaise,
+    expensesPaise,
+    mood,
+  };
+}
+
+/**
+ * Weekly performance comparison honoring BOTH planned tasks AND unplanned accomplishments
+ * with zero judgmental scores.
+ */
+export function calculateWeeklyPerformance(
+  data: SoleilDatabaseSnapshot,
+  startDate: string,
+  endDate: string,
+) {
+  const inRange = (d?: string) => Boolean(d && d >= startDate && d <= endDate);
+  const plannedTasks = data.tasks.filter((t) => inRange(t.dueDate));
+  const plannedCompleted = plannedTasks.filter((t) => t.completed);
+  const unplanned: DailyAccomplishment[] = (data.accomplishments ?? []).filter((a) => inRange(a.entryDate));
+
+  const categoryMinutes = new Map<string, number>();
+  for (const t of plannedCompleted) {
+    if (/sleep/i.test(t.title) || !t.estimatedMinutes) continue;
+    categoryMinutes.set(t.category, (categoryMinutes.get(t.category) ?? 0) + t.estimatedMinutes);
+  }
+  for (const a of unplanned) {
+    if (!a.minutesSpent) continue;
+    categoryMinutes.set(a.category, (categoryMinutes.get(a.category) ?? 0) + a.minutesSpent);
+  }
+
+  const timeByCategory = Array.from(categoryMinutes.entries())
+    .map(([category, minutes]) => ({ category, minutes, hours: Math.round((minutes / 60) * 10) / 10 }))
+    .sort((a, b) => b.minutes - a.minutes);
+
+  const skillsSet = new Set<string>();
+  for (const a of unplanned) {
+    a.skills.forEach((s) => {
+      if (s.trim()) skillsSet.add(s.trim());
+    });
+  }
+
+  const wins = unplanned.filter((a) => Boolean(a.winBadge));
+  const totalTrackedMinutes = timeByCategory.reduce((acc, c) => acc + c.minutes, 0);
+
+  return {
+    plannedTotal: plannedTasks.length,
+    plannedCompleted: plannedCompleted.length,
+    unplannedCount: unplanned.length,
+    totalActionsCompleted: plannedCompleted.length + unplanned.length,
+    totalTrackedMinutes,
+    timeByCategory,
+    skillsDeveloped: Array.from(skillsSet),
+    wins,
+  };
 }

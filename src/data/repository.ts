@@ -4,6 +4,8 @@ import type {
   Budget,
   Client,
   ContentItem,
+  DailyAccomplishment,
+  DailySummary,
   DiaryEntry,
   Dream,
   FollowerSnapshot,
@@ -63,6 +65,8 @@ export interface CollectionKeyMap {
   dreams: Dream;
   memories: MemoryItem;
   reviews: ReviewEntry;
+  accomplishments: DailyAccomplishment;
+  dailySummaries: DailySummary;
 }
 
 export type CollectionKey = keyof CollectionKeyMap;

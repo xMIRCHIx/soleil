@@ -7,6 +7,8 @@ import {
   ExternalLink,
   Feather,
   GripVertical,
+  Moon,
+  MoreVertical,
   Pause,
   Pencil,
   Play,
@@ -16,6 +18,8 @@ import {
   Timer,
   Trash2,
 } from 'lucide-react';
+import { AccomplishmentsSection } from '../components/daily/AccomplishmentsSection';
+import { CloseMyDayModal } from '../components/daily/CloseMyDayModal';
 import {
   Badge,
   Button,
@@ -58,7 +62,10 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const [lightModeOnly, setLightModeOnly] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [addOpen, setAddOpen] = useState(false);
+  const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
   // Focus / Pomodoro state
@@ -261,13 +268,21 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
         actions={
           <>
             <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setCloseDayOpen(true)}
+            >
+              <Moon className="w-3.5 h-3.5 text-[var(--secondary)]" />
+              Close My Day
+            </Button>
+            <Button
               variant={lightModeOnly ? 'primary' : 'outline'}
               size="sm"
               onClick={() => setLightModeOnly((v) => !v)}
               title="Show only essential light routine for busy or difficult days"
             >
               <Feather className="w-3.5 h-3.5" />
-              {lightModeOnly ? 'Light Day On' : 'Light Day'}
+              {lightModeOnly ? 'Light On' : 'Light Day'}
             </Button>
             <Button variant="primary" size="sm" onClick={openCreateTask}>
               <Plus className="w-4 h-4" />
@@ -375,137 +390,229 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
         />
       ) : (
         (() => {
-          const renderTaskCard = (task: Task, highlighted = false) => (
-            <Card
-              key={task.id}
-              className={cn(
-                'p-4 flex items-center gap-3 transition-opacity',
-                highlighted && !task.completed && 'border-[var(--secondary)]/45 bg-[var(--secondary-soft)]/25',
-                task.completed && 'opacity-70',
-                dragId === task.id && 'opacity-40',
-              )}
-            >
-              <div
-                draggable={view === 'today' || view === 'tomorrow'}
-                onDragStart={() => setDragId(task.id)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => handleDrop(task.id)}
-                className="text-[var(--text-muted)] cursor-grab hidden sm:block"
-                aria-label="Drag to reorder"
-              >
-                <GripVertical className="w-4 h-4" />
-              </div>
+          const renderTaskCard = (task: Task, highlighted = false) => {
+            const isExpanded = expandedTaskId === task.id;
+            const isMenuOpen = menuTaskId === task.id;
+            const hook = resolveTaskHook(task);
+            const cleanDesc = stripTaskHook(task.description);
+            const showDuration =
+              task.estimatedMinutes > 0 &&
+              !/content creation|approach potential clients|family time|read a book/i.test(task.title);
+            const durationText =
+              task.estimatedMinutes >= 60 && task.estimatedMinutes % 60 === 0
+                ? `${task.estimatedMinutes / 60}h`
+                : `${task.estimatedMinutes}m`;
 
-              <button
-                type="button"
-                onClick={() => toggleTask.mutate({ taskId: task.id, completed: !task.completed })}
-                className="shrink-0 cursor-pointer"
-                aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
-              >
-                {task.completed ? (
-                  <CheckCircle2 className="w-5 h-5 text-[var(--accent)] check-pop" />
-                ) : (
-                  <Circle className="w-5 h-5 text-[var(--border-strong)] hover:text-[var(--accent)] transition-colors" />
+            return (
+              <Card
+                key={task.id}
+                className={cn(
+                  'px-3 py-2.5 sm:p-3.5 transition-opacity relative',
+                  highlighted && !task.completed && 'border-[var(--secondary)]/45 bg-[var(--secondary-soft)]/25',
+                  task.completed && 'opacity-70',
+                  dragId === task.id && 'opacity-40',
                 )}
-              </button>
+              >
+                <div className="flex items-center gap-2.5 sm:gap-3">
+                  <div
+                    draggable={view === 'today' || view === 'tomorrow'}
+                    onDragStart={() => setDragId(task.id)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleDrop(task.id)}
+                    className="text-[var(--text-muted)] cursor-grab hidden sm:block shrink-0"
+                    aria-label="Drag to reorder"
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </div>
 
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn('text-sm font-medium', task.completed && 'line-through text-[var(--text-muted)]')}>
-                    {task.title}
-                  </span>
-                  {task.isMit && <Badge tone="warm"><Star className="w-2.5 h-2.5 fill-current" /> MIT</Badge>}
-                  {!task.isMit && task.priority === 'urgent' && <Badge tone="danger">Urgent</Badge>}
-                  {!task.isMit && task.priority === 'high' && <Badge tone="warm">High</Badge>}
-                  {task.linkedHabitId && <Badge tone="accent">Linked habit</Badge>}
-                  {task.recurrenceRule && <Badge tone="outline">{task.recurrenceRule}</Badge>}
-                  {task.isLightRoutine && <Badge tone="neutral">Light</Badge>}
-                </div>
-                <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-[var(--text-muted)]">
-                  <span>{task.category}</span>
-                  {task.estimatedMinutes > 0 && !/content creation|approach potential clients|family time|read a book/i.test(task.title) && (
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Clock className="w-3 h-3" /> {task.estimatedMinutes >= 60 && task.estimatedMinutes % 60 === 0 ? `${task.estimatedMinutes / 60}h` : `${task.estimatedMinutes}m`}
-                    </span>
-                  )}
-                  {(view === 'week' || view === 'history') && <span className="tabular-nums">{task.dueDate}</span>}
-                  {task.dueTime && <span className="tabular-nums">{task.dueTime}</span>}
-                  {(() => {
-                    const hook = resolveTaskHook(task);
-                    if (!hook) return null;
-                    return (
+                  {/* Generous easy-to-tap checkbox on mobile */}
+                  <button
+                    type="button"
+                    onClick={() => toggleTask.mutate({ taskId: task.id, completed: !task.completed })}
+                    className="shrink-0 p-1 -m-1 cursor-pointer tap-spring"
+                    aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
+                  >
+                    {task.completed ? (
+                      <CheckCircle2 className="w-5 h-5 sm:w-[22px] sm:h-[22px] text-[var(--accent)] check-pop" />
+                    ) : (
+                      <Circle className="w-5 h-5 sm:w-[22px] sm:h-[22px] text-[var(--border-strong)] hover:text-[var(--accent)] transition-colors" />
+                    )}
+                  </button>
+
+                  {/* Compact tappable title row — expands details on click */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={cn(
+                          'text-[13.5px] sm:text-sm font-medium leading-snug',
+                          task.completed && 'line-through text-[var(--text-muted)]',
+                        )}
+                      >
+                        {task.title}
+                      </span>
+                      {task.isMit && <Badge tone="warm"><Star className="w-2.5 h-2.5 fill-current" /> MIT</Badge>}
+                      {!task.isMit && task.priority === 'urgent' && <Badge tone="danger">Urgent</Badge>}
+                      {!task.isMit && task.priority === 'high' && <Badge tone="warm">High</Badge>}
+                    </div>
+                    <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[var(--text-muted)] truncate">
+                      <span>{task.category}</span>
+                      {showDuration && (
+                        <span className="inline-flex items-center gap-0.5 tabular-nums">
+                          · <Clock className="w-2.5 h-2.5" /> {durationText}
+                        </span>
+                      )}
+                      {task.dueTime && <span className="tabular-nums">· {task.dueTime}</span>}
+                      {(view === 'week' || view === 'history') && <span className="tabular-nums">· {task.dueDate}</span>}
+                    </div>
+                  </button>
+
+                  {/* Quick Hook icon + Three-dot action menu (clean on mobile!) */}
+                  <div className="flex items-center gap-0.5 shrink-0 relative">
+                    {hook && (
                       <button
                         type="button"
                         onClick={() => setRoute(hook.route)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-semibold hover:opacity-85 cursor-pointer transition-opacity"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] sm:text-[11px] font-semibold hover:opacity-85 cursor-pointer tap-spring"
                         title={`Open ${hook.label}`}
                       >
-                        <ExternalLink className="w-2.5 h-2.5" /> Open {hook.label}
+                        <ExternalLink className="w-2.5 h-2.5" />
+                        <span className="hidden sm:inline">{hook.label}</span>
                       </button>
-                    );
-                  })()}
-                </div>
-                {stripTaskHook(task.description) && (
-                  <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-1">{stripTaskHook(task.description)}</p>
-                )}
-              </div>
+                    )}
 
-              <div className="flex items-center gap-0.5 shrink-0">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title={task.isMit ? 'Remove from Priority / MIT' : 'Mark as Priority / MIT'}
-                  onClick={() => {
-                    void upsertTask.mutateAsync({ ...task, isMit: !task.isMit });
-                    pushToast({ message: task.isMit ? 'Moved to regular tasks.' : 'Pinned to Priority Focus.' });
-                  }}
-                >
-                  <Star className={cn('w-4 h-4', task.isMit ? 'text-[var(--secondary)] fill-current' : 'text-[var(--text-muted)]')} />
-                </Button>
-                {!task.completed && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title="Focus mode / Pomodoro"
-                    onClick={() => {
-                      setFocusTask(task);
-                      setSecondsLeft(Math.min(60, task.estimatedMinutes || 25) * 60);
-                      setTimerRunning(false);
-                    }}
-                  >
-                    <Timer className="w-4 h-4 text-[var(--accent)]" />
-                  </Button>
+                    {/* Desktop inline quick star & timer */}
+                    <div className="hidden md:flex items-center gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title={task.isMit ? 'Remove from MIT' : 'Mark as MIT'}
+                        onClick={() => {
+                          void upsertTask.mutateAsync({ ...task, isMit: !task.isMit });
+                          pushToast({ message: task.isMit ? 'Moved to regular tasks.' : 'Pinned to Priority Focus.' });
+                        }}
+                      >
+                        <Star className={cn('w-3.5 h-3.5', task.isMit ? 'text-[var(--secondary)] fill-current' : 'text-[var(--text-muted)]')} />
+                      </Button>
+                      {!task.completed && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Focus mode / Pomodoro"
+                          onClick={() => {
+                            setFocusTask(task);
+                            setSecondsLeft(Math.min(60, task.estimatedMinutes || 25) * 60);
+                            setTimerRunning(false);
+                          }}
+                        >
+                          <Timer className="w-3.5 h-3.5 text-[var(--accent)]" />
+                        </Button>
+                      )}
+                    </div>
+
+                    {/* Three-dot secondary actions menu */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label="More actions"
+                      onClick={() => setMenuTaskId(isMenuOpen ? null : task.id)}
+                    >
+                      <MoreVertical className="w-4 h-4 text-[var(--text-muted)]" />
+                    </Button>
+
+                    {isMenuOpen && (
+                      <>
+                        <div className="fixed inset-0 z-20" onClick={() => setMenuTaskId(null)} />
+                        <div className="absolute right-0 top-9 z-30 w-44 rounded-2xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] p-1.5 space-y-0.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTaskId(null);
+                              void upsertTask.mutateAsync({ ...task, isMit: !task.isMit });
+                              pushToast({ message: task.isMit ? 'Unpinned MIT.' : 'Pinned to Priority Focus!' });
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-2)] text-left cursor-pointer"
+                          >
+                            <Star className={cn('w-3.5 h-3.5', task.isMit && 'text-[var(--secondary)] fill-current')} />
+                            {task.isMit ? 'Unpin Priority' : 'Pin to Priority'}
+                          </button>
+                          {!task.completed && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuTaskId(null);
+                                setFocusTask(task);
+                                setSecondsLeft(Math.min(60, task.estimatedMinutes || 25) * 60);
+                                setTimerRunning(false);
+                              }}
+                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-2)] text-left cursor-pointer"
+                            >
+                              <Timer className="w-3.5 h-3.5 text-[var(--accent)]" /> Focus Timer
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTaskId(null);
+                              openEditTask(task);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-2)] text-left cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit / Change Hook
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTaskId(null);
+                              upsertTask.mutate({ ...task, dueDate: tomorrowISO });
+                              pushToast({ message: 'Moved gently to tomorrow.' });
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-2)] text-left cursor-pointer"
+                          >
+                            <ArrowRightCircle className="w-3.5 h-3.5" /> Move to Tomorrow
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTaskId(null);
+                              deleteTask.mutate(task.id);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--danger-soft)] text-[var(--danger)] text-left cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete Task
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Expandable task details */}
+                {isExpanded && (
+                  <div className="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] pl-8 space-y-2 text-xs text-[var(--text-secondary)]">
+                    <div className="flex flex-wrap gap-1.5">
+                      {task.linkedHabitId && <Badge tone="accent">Linked habit</Badge>}
+                      {task.recurrenceRule && <Badge tone="outline">{task.recurrenceRule}</Badge>}
+                      {task.isLightRoutine && <Badge tone="neutral">Light routine</Badge>}
+                      <Badge tone="neutral">Priority: {task.priority}</Badge>
+                    </div>
+                    {cleanDesc && <p className="leading-relaxed">{cleanDesc}</p>}
+                    {hook && (
+                      <Button variant="outline" size="sm" onClick={() => setRoute(hook.route)}>
+                        <ExternalLink className="w-3 h-3" /> Open {hook.label}
+                      </Button>
+                    )}
+                  </div>
                 )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title="Edit task or change redirect hook"
-                  onClick={() => openEditTask(task)}
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title="Reschedule to tomorrow"
-                  onClick={() => {
-                    upsertTask.mutate({ ...task, dueDate: tomorrowISO });
-                    pushToast({ message: 'Moved gently to tomorrow.' });
-                  }}
-                >
-                  <ArrowRightCircle className="w-4 h-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title="Delete task"
-                  onClick={() => deleteTask.mutate(task.id)}
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
-                </Button>
-              </div>
-            </Card>
-          );
+              </Card>
+            );
+          };
 
           if (view === 'history' || priorityTasks.length === 0) {
             return <div className="space-y-2.5">{visibleTasks.map((t) => renderTaskCard(t))}</div>;
@@ -535,6 +642,20 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
           );
         })()
       )}
+
+      {/* Dedicated "What I Did Today" Unplanned Accomplishments Section */}
+      {view !== 'history' && view !== 'week' && (
+        <div className="pt-4 border-t border-[var(--border-subtle)]">
+          <AccomplishmentsSection data={data} activeDate={activeDate} />
+        </div>
+      )}
+
+      <CloseMyDayModal
+        open={closeDayOpen}
+        onClose={() => setCloseDayOpen(false)}
+        data={data}
+        defaultDate={activeDate}
+      />
 
       {/* Focus / Pomodoro Modal */}
       <Modal

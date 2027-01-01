@@ -305,8 +305,9 @@ export const AppShell: React.FC<{
 
       {/* Main area */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        {/* Floating Apple-style frosted top bar */}
-        <header className="sticky top-3 z-30 mx-3 sm:mx-5 lg:mx-8 mt-3 h-13 px-3 sm:px-4 rounded-2xl glass-dock flex items-center justify-between gap-2 no-print">
+        {/* Solid top spacing + non-overlapping sticky frosted top bar */}
+        <div className="sticky top-0 z-30 px-3 sm:px-5 lg:px-8 pt-2.5 pb-1.5 bg-[var(--bg)]/80 no-print">
+          <header className="h-12 px-3 sm:px-4 rounded-2xl glass-dock flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -410,10 +411,11 @@ export const AppShell: React.FC<{
               <span className="hidden sm:inline">Capture</span>
             </button>
           </div>
-        </header>
+          </header>
+        </div>
 
         {/* Page body — silky pure-GPU CSS entrance (zero JS blocking, zero lag) */}
-        <main className="flex-1 px-3 sm:px-5 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12 max-w-[1380px] w-full mx-auto">
+        <main className="flex-1 px-3 sm:px-5 lg:px-8 py-4 lg:py-6 pb-28 lg:pb-12 max-w-[1380px] w-full mx-auto">
           <div key={route} className="page-enter">
             {children}
           </div>

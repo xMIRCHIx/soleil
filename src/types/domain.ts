@@ -602,6 +602,89 @@ export interface ReviewEntry {
   updatedAt: string;
 }
 
+export const ACCOMPLISHMENT_CATEGORIES = [
+  'Development',
+  'Business',
+  'Learning',
+  'Fitness',
+  'Content Creation',
+  'Personal Growth',
+  'Family',
+  'Helping Others',
+  'Other',
+] as const;
+
+export type AccomplishmentCategory = (typeof ACCOMPLISHMENT_CATEGORIES)[number];
+
+export const WIN_BADGES = [
+  'Small Win',
+  'Major Achievement',
+  'Personal Milestone',
+  'Beautiful Memory',
+  'First Time Experience',
+] as const;
+
+export type WinBadge = (typeof WIN_BADGES)[number];
+
+export interface DailyAccomplishment {
+  id: string;
+  entryDate: string; // YYYY-MM-DD
+  entryTime: string; // HH:mm
+  title: string;
+  description: string;
+  minutesSpent: number;
+  category: AccomplishmentCategory;
+  skills: string[];
+  attachments: AttachmentMeta[];
+  importance: 'low' | 'medium' | 'high' | 'critical';
+  satisfaction: number; // 1..5
+  goalId?: string;
+  winBadge?: WinBadge;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GuidedReflectionAnswers {
+  accomplished: string;
+  learned: string;
+  feltAndWhy: string;
+  madeHappy: string;
+  doneBetter: string;
+  gratefulFor: string;
+  challenges: string;
+  selfCare: string;
+  tomorrowPriorities: string;
+}
+
+export interface DailySummaryMetrics {
+  plannedTotal: number;
+  plannedCompleted: number;
+  unplannedCount: number;
+  totalProductiveMinutes: number;
+  studyMinutes: number;
+  exerciseMinutes: number;
+  pagesRead: number;
+  clientsApproached: number;
+  incomeReceivedPaise: number;
+  expensesPaise: number;
+  mood?: string;
+}
+
+export interface DailySummary {
+  id: string;
+  summaryDate: string; // YYYY-MM-DD
+  biggestAchievement: string;
+  lessonsLearned: string;
+  tomorrowPriorities: string[];
+  prioritiesCommitted: boolean;
+  metricsSnapshot: DailySummaryMetrics;
+  reflectionAnswers: Partial<GuidedReflectionAnswers>;
+  reflectionCompleted: boolean;
+  closedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SoleilDatabaseSnapshot {
   version: number;
   exportedAt: string;
@@ -628,6 +711,8 @@ export interface SoleilDatabaseSnapshot {
   dreams: Dream[];
   memories: MemoryItem[];
   reviews: ReviewEntry[];
+  accomplishments: DailyAccomplishment[];
+  dailySummaries: DailySummary[];
 }
 
 export interface OnboardingSuggestion {

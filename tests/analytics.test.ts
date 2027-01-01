@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { calculateFinanceSummary, calculateHabitStats } from '../src/lib/analytics';
-import type { Account, Habit, HabitLog, Receivable, Transaction } from '../src/types/domain';
+import {
+  calculateDailySummaryMetrics,
+  calculateFinanceSummary,
+  calculateHabitStats,
+  calculateWeeklyPerformance,
+} from '../src/lib/analytics';
+import { createInitialSeedSnapshot } from '../src/lib/seed';
+import { backupSnapshotSchema } from '../src/lib/validation';
+import type {
+  Account,
+  DailyAccomplishment,
+  Habit,
+  HabitLog,
+  Receivable,
+  Task,
+  Transaction,
+} from '../src/types/domain';
 
 describe('analytics (finance integrity & rest-day-safe habits)', () => {
   it('excludes pending payments, internal transfers, and refunds from collected income and separates prior-year collections', () => {
@@ -86,5 +101,138 @@ describe('analytics (finance integrity & rest-day-safe habits)', () => {
     expect(stats.currentStreak).toBe(2);
     expect(stats.monthlyPct).toBe(100);
     expect(stats.restCount).toBe(1);
+  });
+
+  it('computes End-of-Day metrics excluding sleep and separating planned vs unplanned work', () => {
+    const now = '2027-01-01T18:00:00Z';
+    const seed = createInitialSeedSnapshot('u1', 'aryan90pm@gmail.com', 'Aryan Kumar');
+    const tasks: Task[] = [
+      {
+        id: 'tk1',
+        title: 'Study or develop a skill: 60 minutes',
+        description: '',
+        category: 'Education',
+        priority: 'high',
+        dueDate: '2027-01-01',
+        estimatedMinutes: 60,
+        completed: true,
+        isMit: true,
+        isLightRoutine: false,
+        sortOrder: 0,
+        recurrenceRule: null,
+        subtasks: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'tk2',
+        title: 'Sleep: 7–9 hours',
+        description: '',
+        category: 'Health',
+        priority: 'high',
+        dueDate: '2027-01-01',
+        estimatedMinutes: 480,
+        completed: true,
+        isMit: false,
+        isLightRoutine: true,
+        sortOrder: 1,
+        recurrenceRule: null,
+        subtasks: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'tk3',
+        title: 'Unfinished task',
+        description: '',
+        category: 'Career',
+        priority: 'medium',
+        dueDate: '2027-01-01',
+        estimatedMinutes: 30,
+        completed: false,
+        isMit: false,
+        isLightRoutine: false,
+        sortOrder: 2,
+        recurrenceRule: null,
+        subtasks: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    const accomplishments: DailyAccomplishment[] = [
+      {
+        id: 'ac1',
+        title: 'Built SOLEIL v2 upgrade',
+        description: '',
+        entryDate: '2027-01-01',
+        entryTime: '17:30',
+        minutesSpent: 90,
+        category: 'Development',
+        skills: ['TypeScript', 'Supabase'],
+        attachments: [],
+        importance: 'high',
+        satisfaction: 5,
+        winBadge: 'Major Achievement',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'ac2',
+        title: 'First stadium workout',
+        description: '',
+        entryDate: '2027-01-01',
+        entryTime: '06:30',
+        minutesSpent: 45,
+        category: 'Fitness',
+        skills: ['Discipline'],
+        attachments: [],
+        importance: 'medium',
+        satisfaction: 5,
+        winBadge: 'First Time Experience',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    const data = {
+      ...seed,
+      tasks,
+      accomplishments,
+      transactions: [
+        { id: 'tx1', txType: 'income' as const, amountPaise: 500_000, txDate: '2027-01-01', earnedYear: 2027, category: 'Client', scope: 'business' as const, description: '', isRecurring: false, createdAt: now, updatedAt: now },
+        { id: 'tx2', txType: 'expense' as const, amountPaise: 50_000, txDate: '2027-01-01', earnedYear: 2027, category: 'Food', scope: 'personal' as const, description: '', isRecurring: false, createdAt: now, updatedAt: now },
+      ],
+    };
+
+    const eod = calculateDailySummaryMetrics(data, '2027-01-01');
+    expect(eod.plannedTotal).toBe(3);
+    expect(eod.plannedCompleted).toBe(2);
+    expect(eod.unplannedCount).toBe(2);
+    // 60m study + 90m dev + 45m fitness = 195m (480m sleep excluded!)
+    expect(eod.totalProductiveMinutes).toBe(195);
+    expect(eod.studyMinutes).toBe(60);
+    expect(eod.exerciseMinutes).toBe(45);
+    expect(eod.incomeReceivedPaise).toBe(500_000);
+    expect(eod.expensesPaise).toBe(50_000);
+
+    const weekly = calculateWeeklyPerformance(data, '2027-01-01', '2027-01-07');
+    expect(weekly.plannedCompleted).toBe(2);
+    expect(weekly.unplannedCount).toBe(2);
+    expect(weekly.totalTrackedMinutes).toBe(195);
+    expect(weekly.skillsDeveloped).toEqual(expect.arrayContaining(['TypeScript', 'Supabase', 'Discipline']));
+    expect(weekly.wins).toHaveLength(2);
+  });
+
+  it('keeps backupSnapshotSchema backward compatible when new optional arrays are absent', () => {
+    const seed = createInitialSeedSnapshot('u1', 'aryan90pm@gmail.com', 'Aryan Kumar');
+    const legacy: Record<string, unknown> = { ...seed };
+    delete legacy.accomplishments;
+    delete legacy.dailySummaries;
+
+    const parsed = backupSnapshotSchema.safeParse(legacy);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.accomplishments).toEqual([]);
+      expect(parsed.data.dailySummaries).toEqual([]);
+    }
   });
 });

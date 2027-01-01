@@ -92,4 +92,6 @@ export const backupSnapshotSchema = z.object({
   dreams: z.array(z.any()),
   memories: z.array(z.any()),
   reviews: z.array(z.any()),
+  accomplishments: z.array(z.any()).optional().default([]),
+  dailySummaries: z.array(z.any()).optional().default([]),
 });

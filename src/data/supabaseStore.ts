@@ -4,6 +4,8 @@ import type {
   Budget,
   Client,
   ContentItem,
+  DailyAccomplishment,
+  DailySummary,
   DiaryEntry,
   Dream,
   FollowerSnapshot,
@@ -53,6 +55,8 @@ const TABLE_MAP: Record<CollectionKey, string> = {
   dreams: 'dreams',
   memories: 'memories',
   reviews: 'reviews',
+  accomplishments: 'daily_accomplishments',
+  dailySummaries: 'daily_summaries',
 };
 
 const toSnake = (key: string) => key.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`);
@@ -71,6 +75,8 @@ const ARRAY_COLUMNS = new Set([
   'version_history',
   'reference_links',
   'scheduled_days',
+  'skills',
+  'tomorrow_priorities',
 ]);
 
 function rowToItem<T>(row: Record<string, unknown>): T {
@@ -129,6 +135,9 @@ const NULLABLE_COLUMNS = new Set([
   'recurrence_rule',
   'contacted_date',
   'reminder_time',
+  'goal_id',
+  'win_badge',
+  'closed_at',
 ]);
 
 const CONFLICT_MAP: Partial<Record<CollectionKey, string>> = {
@@ -139,6 +148,7 @@ const CONFLICT_MAP: Partial<Record<CollectionKey, string>> = {
   healthLogs: 'user_id,log_date',
   moodLogs: 'user_id,log_date',
   reviews: 'user_id,review_type,period_key',
+  dailySummaries: 'user_id,summary_date',
 };
 
 function itemToRow(userId: string, item: Record<string, unknown>, includeUserId = true): Record<string, unknown> {
@@ -338,6 +348,16 @@ export class SupabaseSoleilRepository implements SoleilRepository {
     return (data ?? []).map((r) => rowToItem<T>(r as Record<string, unknown>));
   }
 
+  private async fetchOptional<T>(table: string, userId: string): Promise<T[]> {
+    const { data, error } = await this.client().from(table).select('*').eq('user_id', userId);
+    if (error) {
+      // Safe additive fallback if migration 0004 hasn't been executed in Supabase yet
+      if (error.code === 'PGRST205' || error.message.includes('does not exist')) return [];
+      throw new Error(`Failed loading ${table}: ${error.message}`);
+    }
+    return (data ?? []).map((r) => rowToItem<T>(r as Record<string, unknown>));
+  }
+
   async loadSnapshot(userId: string): Promise<SoleilDatabaseSnapshot> {
     const supabase = this.client();
     const session = await this.getSession();
@@ -367,6 +387,8 @@ export class SupabaseSoleilRepository implements SoleilRepository {
       dreams,
       memories,
       reviews,
+      accomplishments,
+      dailySummaries,
     ] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
       this.fetchAll<YearPlan>('year_plans', userId),
@@ -391,6 +413,8 @@ export class SupabaseSoleilRepository implements SoleilRepository {
       this.fetchAll<Dream>('dreams', userId),
       this.fetchAll<MemoryItem>('memories', userId),
       this.fetchAll<ReviewEntry>('reviews', userId),
+      this.fetchOptional<DailyAccomplishment>('daily_accomplishments', userId),
+      this.fetchOptional<DailySummary>('daily_summaries', userId),
     ]);
 
     const pr = profileRes.data as Record<string, unknown> | null;
@@ -476,6 +500,8 @@ export class SupabaseSoleilRepository implements SoleilRepository {
       dreams,
       memories,
       reviews,
+      accomplishments,
+      dailySummaries,
     };
   }
 
@@ -669,7 +695,13 @@ export class SupabaseSoleilRepository implements SoleilRepository {
       if (items.length === 0) continue;
       const rows = items.map((i) => itemToRow(userId, i));
       const { error } = await supabase.from(TABLE_MAP[key]).upsert(rows);
-      if (error) throw new Error(`Restore failed for ${key}: ${error.message}`);
+      if (error) {
+        const isOptionalMissing =
+          (key === 'accomplishments' || key === 'dailySummaries') &&
+          (error.code === 'PGRST205' || /does not exist/i.test(error.message));
+        if (isOptionalMissing) continue;
+        throw new Error(`Restore failed for ${key}: ${error.message}`);
+      }
     }
     return this.loadSnapshot(userId);
   }

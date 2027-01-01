@@ -16,6 +16,7 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react';
+import { GuidedReflectionPanel } from '../components/daily/GuidedReflectionPanel';
 import { DiaryEditor } from '../components/editors/DiaryEditor';
 import { LockScreen } from '../components/layout/LockScreen';
 import {
@@ -28,6 +29,7 @@ import {
   Modal,
   PageHeader,
   Select,
+  Tabs,
   cn,
 } from '../components/ui';
 import { repository } from '../data';
@@ -74,6 +76,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(diaryOnly[0]?.id ?? null);
+  const [writeMode, setWriteMode] = useState<'free' | 'guided'>('free');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('');
@@ -341,24 +344,40 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
       <PageHeader
         eyebrow="Private Notebook"
         title="Diary & Journal"
-        description="A quiet, distraction-free space for honesty. Entries autosave privately and never appear in console logs."
+        description="A quiet, distraction-free space for honesty. Switch between Free Writing and Guided Reflection anytime."
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={() => setShowPrompts(true)}>
-              <Sparkles className="w-3.5 h-3.5" /> Prompts
-            </Button>
+            {writeMode === 'free' && (
+              <Button variant="outline" size="sm" onClick={() => setShowPrompts(true)}>
+                <Sparkles className="w-3.5 h-3.5" /> Prompts
+              </Button>
+            )}
             {data.profile.diaryPinHash && (
               <Button variant="outline" size="sm" onClick={() => setDiaryUnlocked(false)}>
                 <Lock className="w-3.5 h-3.5" /> Lock diary
               </Button>
             )}
-            <Button variant="primary" size="sm" onClick={() => createNewEntry()}>
-              <Plus className="w-4 h-4" /> New entry
-            </Button>
+            {writeMode === 'free' && (
+              <Button variant="primary" size="sm" onClick={() => createNewEntry()}>
+                <Plus className="w-4 h-4" /> New entry
+              </Button>
+            )}
           </>
         }
       />
 
+      <Tabs
+        value={writeMode}
+        onChange={(v) => setWriteMode(v as 'free' | 'guided')}
+        options={[
+          { value: 'free', label: 'A. Free Writing', count: diaryOnly.length },
+          { value: 'guided', label: 'B. Guided Reflection' },
+        ]}
+      />
+
+      {writeMode === 'guided' ? (
+        <GuidedReflectionPanel data={data} defaultDate={todayISO} />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Sidebar list */}
         <Card className="lg:col-span-4 p-4 space-y-3 no-print">
@@ -663,6 +682,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
           )}
         </div>
       </div>
+      )}
 
       {/* Prompts modal */}
       <Modal open={showPrompts} onClose={() => setShowPrompts(false)} title="Gentle Writing Prompts" subtitle="Optional — leave them behind anytime and write freely.">

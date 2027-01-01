@@ -27,6 +27,8 @@ const WATCHED_TABLES = [
   'dreams',
   'memories',
   'reviews',
+  'daily_accomplishments',
+  'daily_summaries',
 ];
 
 /**

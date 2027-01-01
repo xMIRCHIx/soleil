@@ -45,7 +45,12 @@ function readDb(userId: string, email?: string): SoleilDatabaseSnapshot {
   try {
     const raw = localStorage.getItem(dbKey(userId));
     if (raw) {
-      return JSON.parse(raw) as SoleilDatabaseSnapshot;
+      const parsed = JSON.parse(raw) as SoleilDatabaseSnapshot;
+      return {
+        ...parsed,
+        accomplishments: Array.isArray(parsed.accomplishments) ? parsed.accomplishments : [],
+        dailySummaries: Array.isArray(parsed.dailySummaries) ? parsed.dailySummaries : [],
+      };
     }
   } catch {
     // fall through to seed
