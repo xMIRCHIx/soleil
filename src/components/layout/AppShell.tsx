@@ -249,7 +249,7 @@ export const AppShell: React.FC<{
         <aside
           style={{
             transform: mobileMenuOpen ? 'translate3d(0,0,0)' : 'translate3d(-102%,0,0)',
-            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: 'transform 240ms cubic-bezier(0.16, 1, 0.3, 1)',
             willChange: 'transform',
           }}
           className="relative z-10 w-[286px] max-w-[84vw] h-full bg-[var(--surface-solid)] border-r border-[var(--border-subtle)] shadow-[var(--shadow-lg)] rounded-r-3xl flex flex-col overflow-hidden"
@@ -437,19 +437,12 @@ export const AppShell: React.FC<{
               type="button"
               onClick={() => setRoute(item.route)}
               className={cn(
-                'relative flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-2xl text-[10px] font-semibold transition-colors active:scale-95',
-                active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]',
+                'relative flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-2xl text-[10px] font-semibold tap-spring',
+                active ? 'text-[var(--accent)] bg-[var(--accent-soft)]' : 'text-[var(--text-muted)]',
               )}
             >
-              {active && (
-                <motion.span
-                  layoutId="mobileDockPill"
-                  transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                  className="absolute inset-0 rounded-2xl bg-[var(--accent-soft)]"
-                />
-              )}
-              <Icon className="relative z-10 w-[19px] h-[19px]" />
-              <span className="relative z-10">{item.label}</span>
+              <Icon className="w-[19px] h-[19px]" />
+              <span>{item.label}</span>
             </button>
           );
         })}

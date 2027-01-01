@@ -403,9 +403,9 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                 aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
               >
                 {task.completed ? (
-                  <CheckCircle2 className="w-5 h-5 text-[var(--accent)]" />
+                  <CheckCircle2 className="w-5 h-5 text-[var(--accent)] check-pop" />
                 ) : (
-                  <Circle className="w-5 h-5 text-[var(--border-strong)] hover:text-[var(--accent)]" />
+                  <Circle className="w-5 h-5 text-[var(--border-strong)] hover:text-[var(--accent)] transition-colors" />
                 )}
               </button>
 

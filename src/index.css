@@ -269,6 +269,21 @@
   border-top-color: var(--border);
   box-shadow: var(--shadow-sm);
   contain: layout style;
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .glass-interactive:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-md);
+    transform: translate3d(0, -1.5px, 0);
+  }
+}
+
+.glass-interactive:active {
+  transform: scale(0.988) translate3d(0, 0, 0);
 }
 
 .dark .glass-panel,
@@ -285,6 +300,41 @@
   border: 1px solid var(--border-subtle);
   border-top-color: var(--border);
   box-shadow: var(--shadow-md);
+}
+
+/* Silky GPU-only micro-interactions */
+@keyframes checkPop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+.check-pop {
+  animation: checkPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tap-spring {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
+}
+.tap-spring:active {
+  transform: scale(0.955);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-twinkle,
+  .animate-float-slow,
+  .animate-shooting-star,
+  .check-pop,
+  .page-enter {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .scroll-isolate {

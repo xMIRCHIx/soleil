@@ -41,7 +41,7 @@ export const Button: React.FC<ButtonProps> = ({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center font-semibold transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap active:scale-[0.95] hover:-translate-y-[0.5px]',
+        'inline-flex items-center justify-center font-semibold tap-spring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap',
         variants[variant],
         sizes[size],
         className,
@@ -59,8 +59,8 @@ export const Card: React.FC<{
   <div
     onClick={onClick}
     className={cn(
-      'glass-panel rounded-3xl print-surface transition-all duration-200',
-      onClick && 'cursor-pointer hover:border-[var(--border-strong)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)] active:scale-[0.99]',
+      'glass-panel rounded-3xl print-surface',
+      onClick && 'glass-interactive cursor-pointer',
       className,
     )}
   >
@@ -382,7 +382,7 @@ export const Switch: React.FC<{
   >
     <span
       className={cn(
-        'pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform',
+        'pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         checked ? 'translate-x-5' : 'translate-x-0',
       )}
     />

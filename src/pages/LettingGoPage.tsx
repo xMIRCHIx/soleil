@@ -169,7 +169,7 @@ export const LettingGoPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
                 className="flex items-start gap-2.5 text-left group cursor-pointer"
               >
                 {marked ? (
-                  <CheckCircle2 className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5 check-pop" />
                 ) : (
                   <Circle className="w-5 h-5 text-[var(--border-strong)] group-hover:text-[var(--accent)] shrink-0 mt-0.5 transition-colors" />
                 )}

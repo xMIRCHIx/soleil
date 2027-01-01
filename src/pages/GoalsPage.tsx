@@ -327,7 +327,7 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                       }
                       title={done ? 'Mark active' : 'Mark completed'}
                     >
-                      {done ? <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" /> : <Circle className="w-4 h-4" />}
+                      {done ? <CheckCircle2 className="w-4 h-4 text-[var(--accent)] check-pop" /> : <Circle className="w-4 h-4 transition-colors" />}
                     </Button>
                     <Button variant="ghost" size="icon" onClick={() => openEdit(goal)} title="Edit">
                       <Pencil className="w-3.5 h-3.5" />
