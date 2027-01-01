@@ -5,6 +5,7 @@ import { BirthdayReminderBanner } from './components/layout/BirthdayReminderBann
 import { LockScreen } from './components/layout/LockScreen';
 import { repository } from './data';
 import { useInactivityLock } from './hooks/useInactivityLock';
+import { useRealtimeSync } from './hooks/useRealtimeSync';
 import { useSoleilSnapshot, writeSoleilCache } from './hooks/useSoleilData';
 import { BirthdaysPage } from './pages/BirthdaysPage';
 import { BooksLearningPage } from './pages/BooksLearningPage';
@@ -65,6 +66,7 @@ export const App: React.FC = () => {
   }, [setUser, setAuthLoading]);
 
   const { data, isLoading, error } = useSoleilSnapshot();
+  useRealtimeSync();
 
   useEffect(() => {
     if (data?.profile) {
