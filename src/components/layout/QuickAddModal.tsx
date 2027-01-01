@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getTodayISO, uid } from '../../lib/dates';
+import { combineDateAndTimeISO, getCurrentTimeHHMM, getTodayISO, uid } from '../../lib/dates';
 import { rupeesToPaise } from '../../lib/money';
 import { useUpsertItem } from '../../hooks/useSoleilData';
 import { useAppStore } from '../../store/useAppStore';
@@ -26,6 +26,7 @@ export const QuickAddModal: React.FC = () => {
   const [category, setCategory] = useState('General');
   const [mood, setMood] = useState<MoodOption>('Peaceful');
   const [date, setDate] = useState(today);
+  const [time, setTime] = useState(() => getCurrentTimeHHMM());
   const [busy, setBusy] = useState(false);
 
   const resetAndClose = () => {
@@ -34,6 +35,7 @@ export const QuickAddModal: React.FC = () => {
     setAmount('');
     setCategory('General');
     setDate(today);
+    setTime(getCurrentTimeHHMM());
     closeQuickAdd();
   };
 
@@ -80,7 +82,7 @@ export const QuickAddModal: React.FC = () => {
           writingSeconds: 0,
           attachments: [],
           versionHistory: [],
-          createdAt: now,
+          createdAt: tab === 'diary' ? combineDateAndTimeISO(date, time) : now,
           updatedAt: now,
         });
         pushToast({ message: tab === 'note' ? 'Note saved to workspace.' : 'Diary note saved privately.', tone: 'success' });
@@ -236,6 +238,11 @@ export const QuickAddModal: React.FC = () => {
           <Field label="Date">
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
+          {tab === 'diary' && (
+            <Field label="Time" hint="Auto-detected">
+              <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="tabular-nums" />
+            </Field>
+          )}
           {tab === 'task' && (
             <Field label="Category">
               <Select value={category} onChange={(e) => setCategory(e.target.value)}>

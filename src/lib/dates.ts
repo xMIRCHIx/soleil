@@ -62,6 +62,47 @@ export function formatLiveClock(tz = DEFAULT_TZ, now: Date = new Date()): string
   }
 }
 
+export function getCurrentTimeHHMM(tz = DEFAULT_TZ, now: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const hh = parts.find((p) => p.type === 'hour')?.value ?? '00';
+    const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
+    return `${hh === '24' ? '00' : hh}:${mm}`;
+  } catch {
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+export function extractTimeHHMM(iso: string, tz = DEFAULT_TZ): string {
+  if (!iso) return getCurrentTimeHHMM(tz);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return getCurrentTimeHHMM(tz);
+  return getCurrentTimeHHMM(tz, d);
+}
+
+export function formatTimeDisplay(hhmm: string): string {
+  const [hStr, mStr] = (hhmm || '00:00').split(':');
+  const h = Number(hStr) || 0;
+  const m = Number(mStr) || 0;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+export function combineDateAndTimeISO(dateStr: string, hhmm: string): string {
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : getTodayISO();
+  const safeTime = /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : '12:00';
+  // Store with explicit IST offset (+05:30) or local Date converted to UTC ISO so Postgres timestamptz preserves exact instant
+  const d = new Date(`${safeDate}T${safeTime}:00`);
+  if (Number.isNaN(d.getTime())) return new Date().toISOString();
+  return d.toISOString();
+}
+
 export function formatDisplayDate(dateStr: string, opts?: Intl.DateTimeFormatOptions): string {
   if (!dateStr) return '';
   const safe = dateStr.length === 10 ? `${dateStr}T12:00:00` : dateStr;

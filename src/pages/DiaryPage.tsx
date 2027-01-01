@@ -32,7 +32,14 @@ import {
 } from '../components/ui';
 import { repository } from '../data';
 import { useDeleteItem, useUpsertItem } from '../hooks/useSoleilData';
-import { getTodayISO, uid } from '../lib/dates';
+import {
+  combineDateAndTimeISO,
+  extractTimeHHMM,
+  formatTimeDisplay,
+  getCurrentTimeHHMM,
+  getTodayISO,
+  uid,
+} from '../lib/dates';
 import { triggerPrintPDF } from '../lib/export';
 import { DIARY_PROMPTS } from '../lib/seed';
 import { useAppStore } from '../store/useAppStore';
@@ -58,7 +65,8 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   const upsertDiary = useUpsertItem('diaryEntries');
   const deleteDiary = useDeleteItem('diaryEntries');
 
-  const todayISO = getTodayISO(data.profile.timezone || 'Asia/Kolkata');
+  const tz = data.profile.timezone || 'Asia/Kolkata';
+  const todayISO = getTodayISO(tz);
 
   const diaryOnly = useMemo(
     () => data.diaryEntries.filter((e) => e.category !== 'Notion Note'),
@@ -91,6 +99,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   const [draftText, setDraftText] = useState('');
   const [draftWords, setDraftWords] = useState(0);
   const [draftDate, setDraftDate] = useState(todayISO);
+  const [draftTime, setDraftTime] = useState(() => getCurrentTimeHHMM(tz));
   const [draftCategory, setDraftCategory] = useState<string>('Daily Journal');
   const [draftMood, setDraftMood] = useState<MoodOption | undefined>('Peaceful');
   const [draftTags, setDraftTags] = useState('');
@@ -120,6 +129,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
     setDraftText(recovered?.text ?? activeEntry.contentText);
     setDraftWords(recovered?.words ?? activeEntry.wordCount);
     setDraftDate(activeEntry.entryDate);
+    setDraftTime(extractTimeHHMM(activeEntry.createdAt, tz));
     setDraftCategory(activeEntry.category);
     setDraftMood(activeEntry.mood);
     setDraftTags(activeEntry.tags.join(', '));
@@ -160,7 +170,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
         }
         return true;
       })
-      .sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.updatedAt.localeCompare(a.updatedAt));
+      .sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.createdAt.localeCompare(a.createdAt));
   }, [diaryOnly, search, catFilter, dateFilter]);
 
   const persistEntry = async (
@@ -194,6 +204,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
       ...entry,
       ...overrides,
       entryDate: overrides?.entryDate ?? draftDate,
+      createdAt: overrides?.createdAt ?? combineDateAndTimeISO(overrides?.entryDate ?? draftDate, draftTime),
       title: nextTitle,
       contentHtml: nextHtml,
       contentText: nextText,
@@ -235,10 +246,13 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   };
 
   const createNewEntry = async (promptUsed?: string) => {
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const detectedDate = getTodayISO(tz, nowDate);
+    const detectedTime = getCurrentTimeHHMM(tz, nowDate);
+    const nowIso = combineDateAndTimeISO(detectedDate, detectedTime);
     const fresh: DiaryEntry = {
       id: uid('dry'),
-      entryDate: todayISO,
+      entryDate: detectedDate,
       title: promptUsed ?? '',
       contentHtml: '<p></p>',
       contentText: '',
@@ -252,9 +266,11 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
       attachments: [],
       promptUsed,
       versionHistory: [],
-      createdAt: now,
-      updatedAt: now,
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
+    setDraftDate(detectedDate);
+    setDraftTime(detectedTime);
     await upsertDiary.mutateAsync(fresh);
     setSelectedId(fresh.id);
     setReadingMode(false);
@@ -384,7 +400,9 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[var(--text-muted)] tabular-nums">{entry.entryDate}</span>
+                      <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                        {entry.entryDate} · {formatTimeDisplay(extractTimeHHMM(entry.createdAt, tz))}
+                      </span>
                       <div className="flex items-center gap-1">
                         {entry.isFavorite && <Star className="w-3 h-3 text-[var(--secondary)] fill-current" />}
                         {entry.isLocked && <Lock className="w-3 h-3 text-[var(--text-muted)]" />}
@@ -486,7 +504,9 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
               {/* Notebook Header with easy-access date, font & metadata strip */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-handwriting text-2xl text-[var(--secondary)] leading-none">{draftDate}</p>
+                  <p className="font-handwriting text-2xl text-[var(--secondary)] leading-none">
+                    {draftDate} · {formatTimeDisplay(draftTime)}
+                  </p>
                   <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-2)] no-print">
                     {([
                       ['serif', 'Serif'],
@@ -535,8 +555,34 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                 )}
 
                 {!readingMode ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1 no-print">
-                    <Input type="date" value={draftDate} onChange={(e) => { setDraftDate(e.target.value); void persistEntry(activeEntry, { entryDate: e.target.value }); }} className="h-9 text-xs" />
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 no-print">
+                    <Input
+                      type="date"
+                      value={draftDate}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setDraftDate(nextDate);
+                        void persistEntry(activeEntry, {
+                          entryDate: nextDate,
+                          createdAt: combineDateAndTimeISO(nextDate, draftTime),
+                        });
+                      }}
+                      className="h-9 text-xs"
+                    />
+                    <Input
+                      type="time"
+                      value={draftTime}
+                      aria-label="Entry time"
+                      title="Time auto-detected — click to change"
+                      onChange={(e) => {
+                        const nextTime = e.target.value;
+                        setDraftTime(nextTime);
+                        void persistEntry(activeEntry, {
+                          createdAt: combineDateAndTimeISO(draftDate, nextTime),
+                        });
+                      }}
+                      className="h-9 text-xs tabular-nums"
+                    />
                     <Select value={draftCategory} onChange={(e) => { setDraftCategory(e.target.value); void persistEntry(activeEntry, { category: e.target.value }); }} className="h-9 text-xs">
                       {DIARY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </Select>
@@ -549,7 +595,7 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                       onChange={(e) => setDraftTags(e.target.value)}
                       onBlur={() => void persistEntry(activeEntry)}
                       placeholder="Tags: family, focus"
-                      className="h-9 text-xs"
+                      className="h-9 text-xs col-span-2 sm:col-span-1"
                     />
                   </div>
                 ) : (
