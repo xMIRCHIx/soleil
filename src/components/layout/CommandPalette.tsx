@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookOpen,
+  Cake,
   CalendarDays,
   CheckSquare,
   Clock,
@@ -53,6 +54,7 @@ export const NAV_ITEMS: Array<{
   { route: 'health', label: 'Fitness & Health', group: 'Growth', icon: Activity, keywords: 'weight 45 workout sleep vegetarian meals' },
   { route: 'books', label: 'Books & Learning', group: 'Growth', icon: BookOpen, keywords: 'reading 12 books skills study timer' },
   { route: 'dreams', label: 'Dreams & Memories', group: 'Life', icon: Sparkles, keywords: 'bucket list jar travel bike home' },
+  { route: 'birthdays', label: 'Birthdays & Events', group: 'Life', icon: Cake, keywords: 'birthday anniversary reminder calendar notification' },
   { route: 'reviews', label: 'Reviews & 2027 Wrapped', group: 'Life', icon: BarChart3, keywords: 'weekly monthly yearly recap pdf' },
   { route: 'timeline', label: 'Personal Timeline', group: 'Life', icon: Clock, keywords: 'calendar history events' },
   { route: 'settings', label: 'Settings & Backups', group: 'System', icon: Settings, keywords: 'export import json csv pin theme' },

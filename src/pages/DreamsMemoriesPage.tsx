@@ -55,9 +55,20 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
   const [mPeople, setMPeople] = useState('');
   const [mPhoto, setMPhoto] = useState<string | undefined>(undefined);
 
+  const pureMemories = useMemo(
+    () =>
+      data.memories.filter(
+        (m) =>
+          m.location !== '__SOLEIL_BIRTHDAY__' &&
+          m.location !== '__SOLEIL_ANNIVERSARY__' &&
+          m.location !== '__SOLEIL_EVENT__',
+      ),
+    [data.memories],
+  );
+
   const onThisDay = useMemo(
-    () => data.memories.filter((m) => m.memoryDate.slice(5) === todayISO.slice(5)),
-    [data.memories, todayISO],
+    () => pureMemories.filter((m) => m.memoryDate.slice(5) === todayISO.slice(5)),
+    [pureMemories, todayISO],
   );
 
   const openDream = (d?: Dream) => {
@@ -132,8 +143,8 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
   };
 
   const pickRandom = () => {
-    if (data.memories.length === 0) return;
-    const r = data.memories[Math.floor(Math.random() * data.memories.length)];
+    if (pureMemories.length === 0) return;
+    const r = pureMemories[Math.floor(Math.random() * pureMemories.length)];
     setRandomMem(r);
   };
 
@@ -145,7 +156,7 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
         description="Hold the future you are building alongside the small moments already worth treasuring."
         actions={
           <>
-            {tab === 'memories' && data.memories.length > 0 && (
+            {tab === 'memories' && pureMemories.length > 0 && (
               <Button variant="outline" size="sm" onClick={pickRandom}>
                 <Shuffle className="w-3.5 h-3.5" /> Random memory
               </Button>
@@ -162,7 +173,7 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
         onChange={(v) => setTab(v as 'dreams' | 'memories')}
         options={[
           { value: 'dreams', label: 'Dream Board', count: data.dreams.length },
-          { value: 'memories', label: 'Memory Jar', count: data.memories.length },
+          { value: 'memories', label: 'Memory Jar', count: pureMemories.length },
         ]}
       />
 
@@ -215,7 +226,7 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
             </Card>
           )}
 
-          {data.memories.length === 0 ? (
+          {pureMemories.length === 0 ? (
             <EmptyState
               icon={<Sparkles className="w-5 h-5" />}
               title="Your Memory Jar is waiting"
@@ -224,7 +235,7 @@ export const DreamsMemoriesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[...data.memories].sort((a, b) => b.memoryDate.localeCompare(a.memoryDate)).map((m) => (
+              {[...pureMemories].sort((a, b) => b.memoryDate.localeCompare(a.memoryDate)).map((m) => (
                 <Card key={m.id} className="overflow-hidden flex flex-col">
                   {m.photoDataUrl && (
                     <img src={m.photoDataUrl} alt={m.title} className="w-full h-44 object-cover" />

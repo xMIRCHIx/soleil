@@ -71,15 +71,18 @@ export const TimelinePage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data 
         detail: b.author || 'Completed book',
       }),
     );
-    data.memories.forEach((m) =>
+    data.memories.forEach((m) => {
+      const isBday = m.location === '__SOLEIL_BIRTHDAY__';
+      const isAnniv = m.location === '__SOLEIL_ANNIVERSARY__';
+      const isEvt = m.location === '__SOLEIL_EVENT__';
       list.push({
         id: `m_${m.id}`,
         date: m.memoryDate,
         category: 'Memory',
-        title: m.title,
-        detail: [m.location, m.people].filter(Boolean).join(' · ') || 'Memory Jar',
-      }),
-    );
+        title: isBday ? `🎂 Birthday: ${m.title}` : isAnniv ? `💛 Anniversary: ${m.title}` : isEvt ? `📅 Event: ${m.title}` : m.title,
+        detail: isBday || isAnniv || isEvt ? m.people || m.story || 'Special Day' : [m.location, m.people].filter(Boolean).join(' · ') || 'Memory Jar',
+      });
+    });
     data.moodLogs.forEach((m) =>
       list.push({
         id: `mo_${m.id}`,

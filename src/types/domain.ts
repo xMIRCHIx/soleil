@@ -26,6 +26,7 @@ export type PageRoute =
   | 'mood'
   | 'letting-go'
   | 'dreams'
+  | 'birthdays'
   | 'reviews'
   | 'timeline'
   | 'settings';

@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { AuthScreen } from './components/layout/AuthScreen';
+import { BirthdayReminderBanner } from './components/layout/BirthdayReminderBanner';
 import { LockScreen } from './components/layout/LockScreen';
 import { repository } from './data';
 import { useInactivityLock } from './hooks/useInactivityLock';
 import { useSoleilSnapshot, writeSoleilCache } from './hooks/useSoleilData';
+import { BirthdaysPage } from './pages/BirthdaysPage';
 import { BooksLearningPage } from './pages/BooksLearningPage';
 import { ContentPage } from './pages/ContentPage';
 import { CrmPage } from './pages/CrmPage';
@@ -137,6 +139,7 @@ export const App: React.FC = () => {
       case 'mood': return <MoodPage data={data} />;
       case 'letting-go': return <LettingGoPage data={data} />;
       case 'dreams': return <DreamsMemoriesPage data={data} />;
+      case 'birthdays': return <BirthdaysPage data={data} />;
       case 'reviews': return <ReviewsPage data={data} />;
       case 'timeline': return <TimelinePage data={data} />;
       case 'settings': return <SettingsPage data={data} />;
@@ -144,7 +147,12 @@ export const App: React.FC = () => {
     }
   };
 
-  return <AppShell profile={data.profile}>{renderPage()}</AppShell>;
+  return (
+    <AppShell profile={data.profile}>
+      <BirthdayReminderBanner data={data} />
+      {renderPage()}
+    </AppShell>
+  );
 };
 
 export default App;
