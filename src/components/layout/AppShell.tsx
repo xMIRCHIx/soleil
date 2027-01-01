@@ -15,11 +15,13 @@ import {
   Moon,
   Palette,
   Plus,
+  RefreshCw,
   Search,
   StickyNote,
   Sun,
   X,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { repository } from '../../data';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -57,9 +59,24 @@ export const AppShell: React.FC<{
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
   const activeYear = useAppStore((s) => s.activeYear);
+  const user = useAppStore((s) => s.user);
+  const pushToast = useAppStore((s) => s.pushToast);
+  const queryClient = useQueryClient();
 
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const { isInstalled } = usePwaInstall();
+
+  const handleManualSync = async () => {
+    if (!user?.id || syncing) return;
+    setSyncing(true);
+    try {
+      await queryClient.refetchQueries({ queryKey: ['soleil', user.id] });
+      pushToast({ message: 'Synced latest data from cloud!', tone: 'success' });
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   // Strictly lock background scrolling while mobile drawer is open!
   useScrollLock(mobileMenuOpen);
@@ -326,6 +343,16 @@ export const AppShell: React.FC<{
                 <span className="hidden xl:inline">Install App</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleManualSync}
+              title="Sync latest data across Phone & PC"
+              aria-label="Sync data"
+              className="p-2 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer active:scale-95"
+            >
+              <RefreshCw className={cn('w-4 h-4', syncing && 'animate-spin text-[var(--accent)]')} />
+            </button>
 
             <button
               type="button"

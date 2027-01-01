@@ -33,7 +33,8 @@ export function useSoleilSnapshot() {
     queryKey: ['soleil', user?.id],
     enabled: Boolean(user?.id),
     initialData: () => (user?.id ? readCachedSnapshot(user.id) : undefined),
-    initialDataUpdatedAt: () => (user?.id && readCachedSnapshot(user.id) ? Date.now() - 1000 * 60 * 5 : 0),
+    // Mark cached data as stale on cold app launch so Supabase silently syncs cross-device updates immediately!
+    initialDataUpdatedAt: () => 0,
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
       const today = getTodayISO();
@@ -42,11 +43,11 @@ export function useSoleilSnapshot() {
       void repository.ensureRecurringTasksForDate(user.id, today);
       return snapshot;
     },
-    staleTime: 1000 * 60 * 60, // Never refetch on tab switch
+    staleTime: 1000 * 60 * 60, // Never refetch while switching sidebar/bottom tabs inside the app
     gcTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: false,
+    refetchOnWindowFocus: false, // Never reload when switching browser tabs
+    refetchOnReconnect: true, // Sync fresh data when phone reconnects to internet
+    refetchOnMount: true, // Runs ONCE on app open to pull PC ↔ Phone updates silently
     placeholderData: (prev) => prev,
   });
 }
