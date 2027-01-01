@@ -381,19 +381,16 @@ export const AppShell: React.FC<{
           </div>
         </header>
 
-        {/* Page body with crisp spring transition */}
+        {/* Page body — instant zero-delay transition (never blocks mount) */}
         <main className="flex-1 px-3 sm:px-5 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12 max-w-[1380px] w-full mx-auto">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={route}
-              initial={{ opacity: 0, y: 10, scale: 0.994 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={route}
+            initial={{ opacity: 0.72, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
 

@@ -9,6 +9,10 @@ const queryClient = new QueryClient({
     queries: {
       retry: 1,
       refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      refetchOnMount: false,
+      staleTime: 1000 * 60 * 60, // 1 hour — keep everything instant in memory
+      gcTime: Infinity,
     },
   },
 });

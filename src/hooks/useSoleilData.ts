@@ -15,7 +15,12 @@ export function useSoleilSnapshot() {
       await repository.ensureRecurringTasksForDate(user.id, today);
       return repository.loadSnapshot(user.id);
     },
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 60 * 60, // Never refetch just from switching browser tabs
+    gcTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
+    placeholderData: (prev) => prev,
   });
 }
 
@@ -28,8 +33,26 @@ export function useUpdateProfile() {
       if (!user) throw new Error('Not authenticated');
       return repository.updateProfile(user.id, patch);
     },
-    onError: (err) => pushToast({ message: err instanceof Error ? err.message : 'Failed to save profile.', tone: 'error' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['soleil', user?.id] }),
+    onMutate: async (patch) => {
+      const key = ['soleil', user?.id];
+      const prev = qc.getQueryData<SoleilDatabaseSnapshot>(key);
+      if (prev) {
+        qc.setQueryData<SoleilDatabaseSnapshot>(key, {
+          ...prev,
+          profile: { ...prev.profile, ...patch },
+        });
+      }
+      return { prev };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['soleil', user?.id], ctx.prev);
+      pushToast({ message: err instanceof Error ? err.message : 'Failed to save profile.', tone: 'error' });
+    },
+    onSuccess: (profile) => {
+      const key = ['soleil', user?.id];
+      const prev = qc.getQueryData<SoleilDatabaseSnapshot>(key);
+      if (prev) qc.setQueryData<SoleilDatabaseSnapshot>(key, { ...prev, profile });
+    },
   });
 }
 
@@ -42,8 +65,41 @@ export function useUpsertItem<K extends CollectionKey>(collection: K) {
       if (!user) throw new Error('Not authenticated');
       return repository.upsertItem(user.id, collection, item);
     },
-    onError: (err) => pushToast({ message: err instanceof Error ? err.message : 'Could not save changes.', tone: 'error' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['soleil', user?.id] }),
+    onMutate: async (item) => {
+      const key = ['soleil', user?.id];
+      const prev = qc.getQueryData<SoleilDatabaseSnapshot>(key);
+      if (prev) {
+        const list = (prev[collection] as Array<{ id: string }>);
+        const exists = list.some((x) => x.id === item.id);
+        const nextList = exists
+          ? list.map((x) => (x.id === item.id ? item : x))
+          : [item, ...list];
+        qc.setQueryData<SoleilDatabaseSnapshot>(key, {
+          ...prev,
+          [collection]: nextList,
+        });
+      }
+      return { prev };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['soleil', user?.id], ctx.prev);
+      pushToast({ message: err instanceof Error ? err.message : 'Could not save changes.', tone: 'error' });
+    },
+    onSuccess: (saved) => {
+      const key = ['soleil', user?.id];
+      const prev = qc.getQueryData<SoleilDatabaseSnapshot>(key);
+      if (prev) {
+        const list = (prev[collection] as Array<{ id: string }>);
+        const exists = list.some((x) => x.id === saved.id);
+        const nextList = exists
+          ? list.map((x) => (x.id === saved.id ? saved : x))
+          : [saved, ...list];
+        qc.setQueryData<SoleilDatabaseSnapshot>(key, {
+          ...prev,
+          [collection]: nextList,
+        });
+      }
+    },
   });
 }
 
@@ -56,8 +112,22 @@ export function useDeleteItem<K extends CollectionKey>(collection: K) {
       if (!user) throw new Error('Not authenticated');
       return repository.deleteItem(user.id, collection, id);
     },
-    onError: (err) => pushToast({ message: err instanceof Error ? err.message : 'Could not delete item.', tone: 'error' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['soleil', user?.id] }),
+    onMutate: async (id) => {
+      const key = ['soleil', user?.id];
+      const prev = qc.getQueryData<SoleilDatabaseSnapshot>(key);
+      if (prev) {
+        const list = prev[collection] as Array<{ id: string }>;
+        qc.setQueryData<SoleilDatabaseSnapshot>(key, {
+          ...prev,
+          [collection]: list.filter((x) => x.id !== id),
+        });
+      }
+      return { prev };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['soleil', user?.id], ctx.prev);
+      pushToast({ message: err instanceof Error ? err.message : 'Could not delete item.', tone: 'error' });
+    },
   });
 }
 
