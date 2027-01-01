@@ -8,6 +8,7 @@ import {
   Feather,
   GripVertical,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -31,7 +32,13 @@ import {
 } from '../components/ui';
 import { useDeleteItem, useToggleTaskSync, useUpsertItem } from '../hooks/useSoleilData';
 import { addDaysISO, formatDisplayDate, getTodayISO, uid } from '../lib/dates';
-import { TASK_HOOK_OPTIONS, encodeTaskHook, resolveTaskHook, stripTaskHook } from '../lib/taskLinks';
+import {
+  TASK_HOOK_OPTIONS,
+  encodeTaskHook,
+  getTaskExplicitHook,
+  resolveTaskHook,
+  stripTaskHook,
+} from '../lib/taskLinks';
 import { useAppStore } from '../store/useAppStore';
 import type { PageRoute, RecurrenceRule, SoleilDatabaseSnapshot, Task, TaskPriority } from '../types/domain';
 
@@ -49,6 +56,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const [lightModeOnly, setLightModeOnly] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [addOpen, setAddOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
   // Focus / Pomodoro state
@@ -56,8 +64,9 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
 
-  // New task form
+  // Task form
   const [title, setTitle] = useState('');
+  const [taskNotes, setTaskNotes] = useState('');
   const [category, setCategory] = useState('Career');
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState(todayISO);
@@ -105,33 +114,71 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const completedCount = visibleTasks.filter((t) => t.completed).length;
   const pct = visibleTasks.length > 0 ? Math.round((completedCount / visibleTasks.length) * 100) : 0;
 
+  const openCreateTask = () => {
+    setEditingTask(null);
+    setTitle('');
+    setTaskNotes('');
+    setCategory('Career');
+    setPriority('medium');
+    setDueDate(activeDate);
+    setDueTime('');
+    setEstimatedMinutes('30');
+    setRecurrence(null);
+    setTaskHook('');
+    setIsLightRoutine(false);
+    setIsMit(false);
+    setAddOpen(true);
+  };
+
+  const openEditTask = (t: Task) => {
+    setEditingTask(t);
+    setTitle(t.title);
+    setTaskNotes(stripTaskHook(t.description));
+    setCategory(t.category);
+    setPriority(t.priority);
+    setDueDate(t.dueDate);
+    setDueTime(t.dueTime ?? '');
+    setEstimatedMinutes(String(t.estimatedMinutes));
+    setRecurrence(t.recurrenceRule);
+    setTaskHook(getTaskExplicitHook(t.description) ?? '');
+    setIsLightRoutine(t.isLightRoutine);
+    setIsMit(t.isMit);
+    setAddOpen(true);
+  };
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     const now = new Date().toISOString();
     await upsertTask.mutateAsync({
-      id: uid('task'),
+      id: editingTask?.id ?? uid('task'),
       title: title.trim(),
-      description: encodeTaskHook('', taskHook),
+      description: encodeTaskHook(taskNotes.trim(), taskHook),
       category,
       priority,
       dueDate,
       dueTime: dueTime || undefined,
       estimatedMinutes: Math.max(1, Number(estimatedMinutes) || 30),
-      completed: false,
+      completed: editingTask?.completed ?? false,
+      completedAt: editingTask?.completedAt,
       isMit,
       isLightRoutine,
-      sortOrder: visibleTasks.length + 1,
+      sortOrder: editingTask?.sortOrder ?? visibleTasks.length + 1,
       recurrenceRule: recurrence,
-      subtasks: [],
-      createdAt: now,
+      recurrenceParentId: editingTask?.recurrenceParentId,
+      recurrenceInstanceDate: editingTask?.recurrenceInstanceDate,
+      subtasks: editingTask?.subtasks ?? [],
+      linkedHabitId: editingTask?.linkedHabitId,
+      createdAt: editingTask?.createdAt ?? now,
       updatedAt: now,
     });
+    setEditingTask(null);
     setTitle('');
+    setTaskNotes('');
     setDueTime('');
     setTaskHook('');
     setAddOpen(false);
-    pushToast({ message: 'Task added.', tone: 'success' });
+    pushToast({ message: editingTask ? 'Task & hook updated.' : 'Task added.', tone: 'success' });
   };
 
   const carryForwardAll = async () => {
@@ -182,7 +229,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
               <Feather className="w-3.5 h-3.5" />
               {lightModeOnly ? 'Light Day On' : 'Light Day'}
             </Button>
-            <Button variant="primary" size="sm" onClick={() => { setDueDate(activeDate); setAddOpen(true); }}>
+            <Button variant="primary" size="sm" onClick={openCreateTask}>
               <Plus className="w-4 h-4" />
               Add task
             </Button>
@@ -317,6 +364,14 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                 <Button
                   variant="ghost"
                   size="icon"
+                  title="Edit task or change redirect hook"
+                  onClick={() => openEditTask(task)}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
                   title="Reschedule to tomorrow"
                   onClick={() => {
                     upsertTask.mutate({ ...task, dueDate: tomorrowISO });
@@ -376,11 +431,19 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
         </div>
       </Modal>
 
-      {/* Add Task Modal */}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Task" width="md">
+      {/* Add / Edit Task Modal */}
+      <Modal
+        open={addOpen}
+        onClose={() => { setAddOpen(false); setEditingTask(null); }}
+        title={editingTask ? 'Edit Task & Hook' : 'Add Task'}
+        width="md"
+      >
         <form onSubmit={handleAdd} className="space-y-4">
           <Field label="Task title">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus placeholder="e.g. Ship landing page section" />
+          </Field>
+          <Field label="Notes (optional)">
+            <Input value={taskNotes} onChange={(e) => setTaskNotes(e.target.value)} placeholder="Quick context or checklist note" />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Category">
