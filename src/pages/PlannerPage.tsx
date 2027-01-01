@@ -53,6 +53,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const tomorrowISO = addDaysISO(todayISO, 1);
 
   const [view, setView] = useState<'today' | 'tomorrow' | 'week' | 'calendar' | 'history'>('today');
+  const [catFilter, setCatFilter] = useState('All');
   const [lightModeOnly, setLightModeOnly] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [addOpen, setAddOpen] = useState(false);
@@ -94,8 +95,18 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
 
   const activeDate = view === 'tomorrow' ? tomorrowISO : view === 'calendar' ? selectedDate : todayISO;
 
+  const categories = useMemo(
+    () => ['All', 'Priority', ...Array.from(new Set(data.tasks.map((t) => t.category)))],
+    [data.tasks],
+  );
+
   const visibleTasks = useMemo(() => {
-    const base = data.tasks.filter((t) => (lightModeOnly ? t.isLightRoutine || t.isMit : true));
+    const base = data.tasks.filter((t) => {
+      if (lightModeOnly && !(t.isLightRoutine || t.isMit)) return false;
+      if (catFilter === 'Priority') return t.isMit || t.priority === 'urgent' || t.priority === 'high';
+      if (catFilter !== 'All' && t.category !== catFilter) return false;
+      return true;
+    });
     if (view === 'history') {
       return [...base].filter((t) => t.completed).sort((a, b) => (b.completedAt ?? b.dueDate).localeCompare(a.completedAt ?? a.dueDate)).slice(0, 60);
     }
@@ -104,7 +115,11 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
       return [...base].filter((t) => t.dueDate >= todayISO && t.dueDate <= end).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.sortOrder - b.sortOrder);
     }
     return [...base].filter((t) => t.dueDate === activeDate).sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [data.tasks, view, activeDate, todayISO, lightModeOnly]);
+  }, [data.tasks, view, activeDate, todayISO, lightModeOnly, catFilter]);
+
+  const isPriorityTask = (t: Task) => t.isMit || t.priority === 'urgent' || t.priority === 'high';
+  const priorityTasks = useMemo(() => visibleTasks.filter(isPriorityTask), [visibleTasks]);
+  const regularTasks = useMemo(() => visibleTasks.filter((t) => !isPriorityTask(t)), [visibleTasks]);
 
   const unfinishedYesterday = useMemo(
     () => data.tasks.filter((t) => t.dueDate < todayISO && !t.completed && !t.recurrenceParentId),
@@ -267,20 +282,40 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
 
       {view !== 'history' && visibleTasks.length > 0 && <ProgressBar value={pct} />}
 
+      {/* Category & Priority filter pills */}
+      <div className="flex flex-wrap gap-1.5">
+        {categories.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => setCatFilter(c)}
+            className={cn(
+              'px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors',
+              catFilter === c
+                ? 'bg-[var(--accent)] text-[var(--accent-text)] border-transparent'
+                : 'glass-panel text-[var(--text-secondary)] hover:text-[var(--text)]',
+            )}
+          >
+            {c === 'Priority' ? '★ Priority' : c}
+          </button>
+        ))}
+      </div>
+
       {visibleTasks.length === 0 ? (
         <EmptyState
           icon={<CheckCircle2 className="w-5 h-5" />}
           title="A clear slate"
-          description="Add tasks for today or toggle off Light Day mode to view your full routine."
-          action={<Button variant="primary" onClick={() => setAddOpen(true)}><Plus className="w-4 h-4" /> Add task</Button>}
+          description="Add tasks for today or toggle off filters to view your full routine."
+          action={<Button variant="primary" onClick={openCreateTask}><Plus className="w-4 h-4" /> Add task</Button>}
         />
       ) : (
-        <div className="space-y-2.5">
-          {visibleTasks.map((task) => (
+        (() => {
+          const renderTaskCard = (task: Task, highlighted = false) => (
             <Card
               key={task.id}
               className={cn(
                 'p-4 flex items-center gap-3 transition-opacity',
+                highlighted && !task.completed && 'border-[var(--secondary)]/45 bg-[var(--secondary-soft)]/25',
                 task.completed && 'opacity-70',
                 dragId === task.id && 'opacity-40',
               )}
@@ -314,7 +349,9 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                   <span className={cn('text-sm font-medium', task.completed && 'line-through text-[var(--text-muted)]')}>
                     {task.title}
                   </span>
-                  {task.isMit && <Badge tone="warm"><Star className="w-2.5 h-2.5" /> MIT</Badge>}
+                  {task.isMit && <Badge tone="warm"><Star className="w-2.5 h-2.5 fill-current" /> MIT</Badge>}
+                  {!task.isMit && task.priority === 'urgent' && <Badge tone="danger">Urgent</Badge>}
+                  {!task.isMit && task.priority === 'high' && <Badge tone="warm">High</Badge>}
                   {task.linkedHabitId && <Badge tone="accent">Linked habit</Badge>}
                   {task.recurrenceRule && <Badge tone="outline">{task.recurrenceRule}</Badge>}
                   {task.isLightRoutine && <Badge tone="neutral">Light</Badge>}
@@ -346,7 +383,18 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                 )}
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-0.5 shrink-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title={task.isMit ? 'Remove from Priority / MIT' : 'Mark as Priority / MIT'}
+                  onClick={() => {
+                    void upsertTask.mutateAsync({ ...task, isMit: !task.isMit });
+                    pushToast({ message: task.isMit ? 'Moved to regular tasks.' : 'Pinned to Priority Focus.' });
+                  }}
+                >
+                  <Star className={cn('w-4 h-4', task.isMit ? 'text-[var(--secondary)] fill-current' : 'text-[var(--text-muted)]')} />
+                </Button>
                 {!task.completed && (
                   <Button
                     variant="ghost"
@@ -390,8 +438,35 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                 </Button>
               </div>
             </Card>
-          ))}
-        </div>
+          );
+
+          if (view === 'history' || priorityTasks.length === 0) {
+            return <div className="space-y-2.5">{visibleTasks.map((t) => renderTaskCard(t))}</div>;
+          }
+
+          return (
+            <div className="space-y-6">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--secondary)] flex items-center gap-1.5">
+                    <Star className="w-3.5 h-3.5 fill-current" /> Priority Focus ({priorityTasks.length})
+                  </p>
+                  <span className="text-[11px] text-[var(--text-muted)]">MIT · High · Urgent</span>
+                </div>
+                {priorityTasks.map((t) => renderTaskCard(t, true))}
+              </div>
+
+              {regularTasks.length > 0 && (
+                <div className="space-y-2.5">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] px-1">
+                    Daily Routine &amp; Other Tasks ({regularTasks.length})
+                  </p>
+                  {regularTasks.map((t) => renderTaskCard(t, false))}
+                </div>
+              )}
+            </div>
+          );
+        })()
       )}
 
       {/* Focus / Pomodoro Modal */}
