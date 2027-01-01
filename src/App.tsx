@@ -31,11 +31,20 @@ export const App: React.FC = () => {
   const setUser = useAppStore((s) => s.setUser);
   const setAuthLoading = useAppStore((s) => s.setAuthLoading);
   const route = useAppStore((s) => s.route);
+  const setRoute = useAppStore((s) => s.setRoute);
   const visualTheme = useAppStore((s) => s.visualTheme);
   const glassIntensity = useAppStore((s) => s.glassIntensity);
   const appLocked = useAppStore((s) => s.appLocked);
   const setAppLocked = useAppStore((s) => s.setAppLocked);
   const setHideAmounts = useAppStore((s) => s.setHideAmounts);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const open = params.get('open');
+    if (open === 'notes' || open === 'diary' || open === 'planner' || open === 'finance' || open === 'goals') {
+      setRoute(open);
+    }
+  }, [setRoute]);
 
   useEffect(() => {
     applyThemeToDOM(visualTheme, glassIntensity);
