@@ -180,6 +180,24 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
     setNewMilestone('');
   };
 
+  const getStepForGoal = (g: Goal) => {
+    if (g.unit === '₹') return g.targetValue >= 1000000 ? 100000 : 5000;
+    if (g.unit === '%') return 5;
+    if (g.unit === 'kg') return 0.5;
+    return 1;
+  };
+
+  const adjustGoalValue = async (goal: Goal, nextRaw: number) => {
+    const clamped = Math.max(goal.startValue, Math.min(goal.targetValue || 100, Math.round(nextRaw * 100) / 100));
+    const reachedTarget = goal.targetValue > 0 && clamped >= goal.targetValue;
+    await upsertGoal.mutateAsync({
+      ...goal,
+      currentValue: clamped,
+      status: reachedTarget ? 'completed' : goal.status === 'completed' ? 'active' : goal.status,
+      completedAt: reachedTarget ? goal.completedAt ?? new Date().toISOString() : undefined,
+    });
+  };
+
   const completedCount = regularGoals.filter((g) => g.status === 'completed').length;
 
   return (
@@ -333,7 +351,7 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs tabular-nums">
                     <span className="text-[var(--text-secondary)]">
                       {goal.goalType === 'numerical'
@@ -344,11 +362,49 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                           ? `${goal.milestones.filter((m) => m.completed).length} of ${goal.milestones.length} milestones`
                           : done
                             ? 'Completed'
-                            : 'In progress'}
+                            : goal.currentValue > 0
+                              ? `${Math.round(pct)}% in progress`
+                              : 'In progress'}
                     </span>
                     <span className="font-semibold text-[var(--accent)]">{pct}%</span>
                   </div>
                   <ProgressBar value={pct} />
+
+                  {/* Instant 1-click inline progress controls */}
+                  {(goal.goalType === 'numerical' || goal.goalType === 'completion') && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="range"
+                        min={goal.startValue}
+                        max={goal.goalType === 'completion' ? 100 : goal.targetValue || 100}
+                        step={getStepForGoal(goal)}
+                        value={goal.currentValue}
+                        aria-label={`Progress for ${goal.title}`}
+                        onChange={(e) => void adjustGoalValue(goal, Number(e.target.value))}
+                        className="flex-1 h-1.5 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          title="Decrease"
+                          onClick={() => void adjustGoalValue(goal, goal.currentValue - getStepForGoal(goal))}
+                        >
+                          −
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          title="Increase progress"
+                          onClick={() => void adjustGoalValue(goal, goal.currentValue + getStepForGoal(goal))}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {goal.milestones.length > 0 && (
