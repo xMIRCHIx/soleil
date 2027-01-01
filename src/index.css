@@ -218,7 +218,6 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }

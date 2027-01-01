@@ -83,7 +83,21 @@ export const AppShell: React.FC<{
     setUser(null);
   };
 
-  const navContent = (compact = false) => (
+  const handleNavigate = (target: typeof route, fromMobileDrawer = false) => {
+    if (fromMobileDrawer) {
+      // Close drawer immediately on frame 1; swap heavy page on next tick so slide stays 60fps
+      setMobileMenuOpen(false);
+      window.setTimeout(() => {
+        setRoute(target);
+        window.scrollTo(0, 0);
+      }, 45);
+    } else {
+      setRoute(target);
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const navContent = (compact = false, isMobileDrawer = false) => (
     <nav
       className="flex-1 min-h-0 overflow-y-auto scroll-isolate px-2.5 py-3 space-y-4"
       aria-label="Primary"
@@ -102,10 +116,10 @@ export const AppShell: React.FC<{
               <button
                 key={item.route}
                 type="button"
-                onClick={() => setRoute(item.route)}
+                onClick={() => handleNavigate(item.route, isMobileDrawer)}
                 title={compact ? item.label : undefined}
                 className={cn(
-                  'relative w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[13px] font-medium transition-colors duration-100 cursor-pointer active:scale-[0.98]',
+                  'relative w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[13px] font-medium cursor-pointer active:bg-[var(--surface-2)]',
                   compact && 'justify-center px-0',
                   active
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/20'
@@ -234,7 +248,7 @@ export const AppShell: React.FC<{
               <X className="w-4 h-4" />
             </button>
           </div>
-          {navContent(false)}
+          {navContent(false, true)}
           <div className="p-3 shrink-0 border-t border-[var(--border-subtle)] space-y-1">
             {!isInstalled && (
               <button
@@ -373,9 +387,7 @@ export const AppShell: React.FC<{
 
         {/* Page body — instant zero-overhead swap */}
         <main className="flex-1 px-3 sm:px-5 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12 max-w-[1380px] w-full mx-auto">
-          <div key={route} className="page-enter">
-            {children}
-          </div>
+          {children}
         </main>
       </div>
 
