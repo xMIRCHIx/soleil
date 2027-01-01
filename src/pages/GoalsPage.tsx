@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, CheckCircle2, Circle, Compass, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, CheckCircle2, Circle, Clock, Compass, Pencil, Plus, Trash2 } from 'lucide-react';
+import { getCountdownMeta, getEndDateForTimeframe } from '../components/goals/TimeBoundTargetsCard';
 import {
   Badge,
   Button,
@@ -18,7 +19,7 @@ import {
 } from '../components/ui';
 import { useDeleteItem, useUpsertItem } from '../hooks/useSoleilData';
 import { calculateGoalProgress } from '../lib/analytics';
-import { uid } from '../lib/dates';
+import { getTodayISO, uid } from '../lib/dates';
 import { formatINR, rupeesToPaise } from '../lib/money';
 import { useAppStore } from '../store/useAppStore';
 import type { Goal, GoalPriority, GoalStatus, GoalTimeframe, GoalType, MetricScope, SoleilDatabaseSnapshot } from '../types/domain';
@@ -30,6 +31,7 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
 
   const upsertGoal = useUpsertItem('goals');
   const deleteGoal = useDeleteItem('goals');
+  const todayISO = getTodayISO(data.profile.timezone || 'Asia/Kolkata');
 
   const [tab, setTab] = useState<'all' | GoalTimeframe | 'archived'>('all');
   const [catFilter, setCatFilter] = useState('All');
@@ -430,11 +432,19 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                   </ul>
                 )}
 
-                {goal.deadline && (
-                  <p className="text-[11px] text-[var(--text-muted)] tabular-nums mt-auto">
-                    Target date: {goal.deadline}
-                  </p>
-                )}
+                {goal.deadline && (() => {
+                  const cd = getCountdownMeta(goal.deadline, todayISO);
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] tabular-nums mt-auto">
+                      <span>Target date: {goal.deadline}</span>
+                      {cd && !done && (
+                        <Badge tone={cd.tone}>
+                          <Clock className="w-2.5 h-2.5" /> {cd.label}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                })()}
               </Card>
             );
           })}
@@ -464,7 +474,14 @@ export const GoalsPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
               </Select>
             </Field>
             <Field label="Timeframe">
-              <Select value={timeframe} onChange={(e) => setTimeframe(e.target.value as GoalTimeframe)}>
+              <Select
+                value={timeframe}
+                onChange={(e) => {
+                  const tf = e.target.value as GoalTimeframe;
+                  setTimeframe(tf);
+                  if (!editing && !deadline) setDeadline(getEndDateForTimeframe(tf, todayISO));
+                }}
+              >
                 <option value="yearly">Yearly</option>
                 <option value="quarterly">Quarterly</option>
                 <option value="monthly">Monthly</option>

@@ -24,6 +24,7 @@ import { ContributionHeatmap } from '../components/charts/ContributionHeatmap';
 import { ProgressRing } from '../components/charts/ProgressRing';
 import { AccomplishmentsSection } from '../components/daily/AccomplishmentsSection';
 import { CloseMyDayModal } from '../components/daily/CloseMyDayModal';
+import { TimeBoundTargetsCard } from '../components/goals/TimeBoundTargetsCard';
 import { Badge, Button, Card, Modal, ProgressBar, cn } from '../components/ui';
 import {
   useToggleTaskSync,
@@ -674,7 +675,10 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
           <React.Fragment key={w.id}>
             {renderWidget(w)}
             {w.id === 'focus' && (
-              <AccomplishmentsSection data={data} activeDate={todayISO} compact />
+              <div className="space-y-5">
+                <TimeBoundTargetsCard data={data} todayISO={todayISO} compact />
+                <AccomplishmentsSection data={data} activeDate={todayISO} compact />
+              </div>
             )}
           </React.Fragment>
         ))}
