@@ -91,8 +91,8 @@ export function applyThemeToDOM(visualTheme: VisualTheme, glassIntensity = 0.78)
   const root = document.documentElement;
   root.classList.toggle('dark', isDark);
   root.setAttribute('data-theme', visualTheme);
-  root.style.setProperty('--glass-alpha', String(Math.max(0.45, Math.min(0.95, glassIntensity))));
-  root.style.setProperty('--glass-blur', `${Math.round(14 + glassIntensity * 16)}px`);
+  root.style.setProperty('--glass-alpha', String(Math.max(0.55, Math.min(0.96, glassIntensity))));
+  root.style.setProperty('--glass-blur', `${Math.round(6 + glassIntensity * 12)}px`);
 
   const metaColors: Record<VisualTheme, string> = {
     'ice-glass': '#EBF1FF',
