@@ -54,6 +54,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
 
   const [view, setView] = useState<'today' | 'tomorrow' | 'week' | 'calendar' | 'history'>('today');
   const [catFilter, setCatFilter] = useState('All');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | 'mit' | TaskPriority>('all');
   const [lightModeOnly, setLightModeOnly] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [addOpen, setAddOpen] = useState(false);
@@ -95,18 +96,9 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
 
   const activeDate = view === 'tomorrow' ? tomorrowISO : view === 'calendar' ? selectedDate : todayISO;
 
-  const categories = useMemo(
-    () => ['All', 'Priority', ...Array.from(new Set(data.tasks.map((t) => t.category)))],
-    [data.tasks],
-  );
-
-  const visibleTasks = useMemo(() => {
-    const base = data.tasks.filter((t) => {
-      if (lightModeOnly && !(t.isLightRoutine || t.isMit)) return false;
-      if (catFilter === 'Priority') return t.isMit || t.priority === 'urgent' || t.priority === 'high';
-      if (catFilter !== 'All' && t.category !== catFilter) return false;
-      return true;
-    });
+  // Tasks scoped to the active date/view (used to show accurate live counts on filter pills)
+  const viewScopedTasks = useMemo(() => {
+    const base = data.tasks.filter((t) => !(lightModeOnly && !(t.isLightRoutine || t.isMit)));
     if (view === 'history') {
       return [...base].filter((t) => t.completed).sort((a, b) => (b.completedAt ?? b.dueDate).localeCompare(a.completedAt ?? a.dueDate)).slice(0, 60);
     }
@@ -115,9 +107,42 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
       return [...base].filter((t) => t.dueDate >= todayISO && t.dueDate <= end).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.sortOrder - b.sortOrder);
     }
     return [...base].filter((t) => t.dueDate === activeDate).sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [data.tasks, view, activeDate, todayISO, lightModeOnly, catFilter]);
+  }, [data.tasks, view, activeDate, todayISO, lightModeOnly]);
+
+  const categories = useMemo(
+    () => ['All', 'Priority', ...Array.from(new Set(viewScopedTasks.map((t) => t.category)))],
+    [viewScopedTasks],
+  );
 
   const isPriorityTask = (t: Task) => t.isMit || t.priority === 'urgent' || t.priority === 'high';
+
+  const priorityCounts = useMemo(() => {
+    return {
+      all: viewScopedTasks.length,
+      mit: viewScopedTasks.filter((t) => t.isMit).length,
+      urgent: viewScopedTasks.filter((t) => t.priority === 'urgent').length,
+      high: viewScopedTasks.filter((t) => t.priority === 'high').length,
+      medium: viewScopedTasks.filter((t) => t.priority === 'medium').length,
+      low: viewScopedTasks.filter((t) => t.priority === 'low').length,
+    };
+  }, [viewScopedTasks]);
+
+  const getCategoryCount = (c: string) => {
+    if (c === 'All') return viewScopedTasks.length;
+    if (c === 'Priority') return viewScopedTasks.filter(isPriorityTask).length;
+    return viewScopedTasks.filter((t) => t.category === c).length;
+  };
+
+  const visibleTasks = useMemo(() => {
+    return viewScopedTasks.filter((t) => {
+      if (catFilter === 'Priority' && !isPriorityTask(t)) return false;
+      if (catFilter !== 'All' && catFilter !== 'Priority' && t.category !== catFilter) return false;
+      if (priorityFilter === 'mit' && !t.isMit) return false;
+      if (priorityFilter !== 'all' && priorityFilter !== 'mit' && t.priority !== priorityFilter) return false;
+      return true;
+    });
+  }, [viewScopedTasks, catFilter, priorityFilter]);
+
   const priorityTasks = useMemo(() => visibleTasks.filter(isPriorityTask), [visibleTasks]);
   const regularTasks = useMemo(() => visibleTasks.filter((t) => !isPriorityTask(t)), [visibleTasks]);
 
@@ -282,23 +307,63 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
 
       {view !== 'history' && visibleTasks.length > 0 && <ProgressBar value={pct} />}
 
-      {/* Category & Priority filter pills */}
-      <div className="flex flex-wrap gap-1.5">
-        {categories.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => setCatFilter(c)}
-            className={cn(
-              'px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors',
-              catFilter === c
-                ? 'bg-[var(--accent)] text-[var(--accent-text)] border-transparent'
-                : 'glass-panel text-[var(--text-secondary)] hover:text-[var(--text)]',
-            )}
-          >
-            {c === 'Priority' ? '★ Priority' : c}
-          </button>
-        ))}
+      {/* Category & Priority filter pills with live counts */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((c) => {
+            const count = getCategoryCount(c);
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCatFilter(c)}
+                className={cn(
+                  'px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors inline-flex items-center gap-1.5 tabular-nums',
+                  catFilter === c
+                    ? 'bg-[var(--accent)] text-[var(--accent-text)] border-transparent'
+                    : 'glass-panel text-[var(--text-secondary)] hover:text-[var(--text)]',
+                )}
+              >
+                <span>{c === 'Priority' ? '★ Priority' : c}</span>
+                <span className={cn('text-[10px] px-1.5 rounded-full', catFilter === c ? 'bg-white/20' : 'bg-[var(--surface-2)] text-[var(--text-muted)]')}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Dedicated Priority Level Filter Bar with counts */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-[var(--text-muted)] mr-1">Priority:</span>
+          {([
+            { id: 'all', label: 'All', count: priorityCounts.all },
+            { id: 'mit', label: '★ MIT', count: priorityCounts.mit },
+            { id: 'urgent', label: 'Urgent', count: priorityCounts.urgent },
+            { id: 'high', label: 'High', count: priorityCounts.high },
+            { id: 'medium', label: 'Medium', count: priorityCounts.medium },
+            { id: 'low', label: 'Low', count: priorityCounts.low },
+          ] as Array<{ id: 'all' | 'mit' | TaskPriority; label: string; count: number }>).map((pf) => (
+            <button
+              key={pf.id}
+              type="button"
+              onClick={() => setPriorityFilter(pf.id)}
+              className={cn(
+                'px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer transition-colors inline-flex items-center gap-1 tabular-nums',
+                priorityFilter === pf.id
+                  ? pf.id === 'urgent'
+                    ? 'bg-[var(--danger)] text-white border-transparent'
+                    : pf.id === 'high' || pf.id === 'mit'
+                      ? 'bg-[var(--secondary)] text-white border-transparent'
+                      : 'bg-[var(--accent)] text-[var(--accent-text)] border-transparent'
+                  : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]',
+              )}
+            >
+              <span>{pf.label}</span>
+              <span className="opacity-80">{pf.count}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {visibleTasks.length === 0 ? (
