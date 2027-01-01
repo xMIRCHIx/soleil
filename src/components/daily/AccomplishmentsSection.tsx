@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Award,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  History,
   Paperclip,
   Pencil,
   Plus,
@@ -11,7 +15,7 @@ import {
 } from 'lucide-react';
 import { repository } from '../../data';
 import { useDeleteItem, useUpsertItem } from '../../hooks/useSoleilData';
-import { formatTimeDisplay, getCurrentTimeHHMM, uid } from '../../lib/dates';
+import { formatDisplayDate, formatTimeDisplay, getCurrentTimeHHMM, uid } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import {
   ACCOMPLISHMENT_CATEGORIES,
@@ -30,17 +34,42 @@ const QUICK_EXAMPLES = [
   { title: 'Completed my first stadium workout', category: 'Fitness' as AccomplishmentCategory },
 ];
 
+const formatDur = (m: number) => {
+  if (!m) return '';
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    const rem = m % 60;
+    return rem ? `${h}h ${rem}m` : `${h}h`;
+  }
+  return `${m}m`;
+};
+
 export const AccomplishmentsSection: React.FC<{
   data: SoleilDatabaseSnapshot;
   activeDate: string;
   compact?: boolean;
 }> = ({ data, activeDate, compact = false }) => {
   const user = useAppStore((s) => s.user);
+  const setRoute = useAppStore((s) => s.setRoute);
   const pushToast = useAppStore((s) => s.pushToast);
   const upsertAcc = useUpsertItem('accomplishments');
   const deleteAcc = useDeleteItem('accomplishments');
 
   const tz = data.profile.timezone || 'Asia/Kolkata';
+
+  const [view, setView] = useState<'today' | 'history'>('today');
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'wins'>('all');
+  const [showMoreFields, setShowMoreFields] = useState(false);
+
+  const allItems = useMemo(
+    () =>
+      [...(data.accomplishments ?? [])].sort((a, b) => {
+        const dCmp = b.entryDate.localeCompare(a.entryDate);
+        if (dCmp !== 0) return dCmp;
+        return (b.entryTime || '').localeCompare(a.entryTime || '');
+      }),
+    [data.accomplishments],
+  );
 
   const dayItems = useMemo(
     () =>
@@ -50,12 +79,24 @@ export const AccomplishmentsSection: React.FC<{
     [data.accomplishments, activeDate],
   );
 
+  const historyGroups = useMemo(() => {
+    const filtered = historyFilter === 'wins' ? allItems.filter((a) => Boolean(a.winBadge)) : allItems;
+    const map = new Map<string, DailyAccomplishment[]>();
+    filtered.forEach((item) => {
+      const list = map.get(item.entryDate) ?? [];
+      list.push(item);
+      map.set(item.entryDate, list);
+    });
+    return Array.from(map.entries());
+  }, [allItems, historyFilter]);
+
   const plannedDone = useMemo(
     () => data.tasks.filter((t) => t.dueDate === activeDate && t.completed),
     [data.tasks, activeDate],
   );
 
   const totalUnplannedMinutes = dayItems.reduce((sum, a) => sum + (a.minutesSpent || 0), 0);
+  const totalAllMinutes = allItems.reduce((sum, a) => sum + (a.minutesSpent || 0), 0);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DailyAccomplishment | null>(null);
@@ -89,6 +130,7 @@ export const AccomplishmentsSection: React.FC<{
     setGoalId('');
     setWinBadge('');
     setAttachments([]);
+    setShowMoreFields(false);
     setModalOpen(true);
   };
 
@@ -106,6 +148,7 @@ export const AccomplishmentsSection: React.FC<{
     setGoalId(a.goalId ?? '');
     setWinBadge(a.winBadge ?? '');
     setAttachments(a.attachments ?? []);
+    setShowMoreFields(Boolean(a.description || a.skills?.length || a.goalId || a.attachments?.length || a.importance !== 'medium'));
     setModalOpen(true);
   };
 
@@ -138,7 +181,6 @@ export const AccomplishmentsSection: React.FC<{
     const cleanTitle = title.trim();
     if (!cleanTitle || busy) return;
 
-    // Prevent duplicate entry on the same date (case-insensitive)
     const isDup = (data.accomplishments ?? []).some(
       (a) =>
         a.id !== editing?.id &&
@@ -176,7 +218,11 @@ export const AccomplishmentsSection: React.FC<{
       await upsertAcc.mutateAsync(record);
       setModalOpen(false);
       pushToast({
-        message: record.winBadge ? `Saved as a ${record.winBadge}! Also visible in Memory Jar.` : editing ? 'Accomplishment updated.' : 'Added to What I Did Today!',
+        message: record.winBadge
+          ? `Saved as a ${record.winBadge}! Visible in History & Memory Jar.`
+          : editing
+            ? 'Accomplishment updated.'
+            : 'Added to What I Did Today!',
         tone: 'success',
       });
     } finally {
@@ -184,162 +230,254 @@ export const AccomplishmentsSection: React.FC<{
     }
   };
 
-  const formatDur = (m: number) => {
-    if (!m) return '';
-    if (m >= 60) {
-      const h = Math.floor(m / 60);
-      const rem = m % 60;
-      return rem ? `${h}h ${rem}m` : `${h}h`;
-    }
-    return `${m}m`;
+  const renderCard = (item: DailyAccomplishment) => {
+    const linkedGoal = item.goalId ? data.goals.find((g) => g.id === item.goalId) : undefined;
+    return (
+      <Card
+        key={item.id}
+        className={cn(
+          'p-3 sm:p-3.5 space-y-2',
+          item.winBadge && 'border-[var(--secondary)]/45 bg-[var(--secondary-soft)]/20',
+        )}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="accent" className="text-[10px] py-0.5">{item.category}</Badge>
+              {item.winBadge && (
+                <Badge tone="warm" className="text-[10px] py-0.5">
+                  <Award className="w-2.5 h-2.5" /> {item.winBadge}
+                </Badge>
+              )}
+              {item.importance === 'critical' && (
+                <Badge tone="danger" className="text-[10px] py-0.5">Critical</Badge>
+              )}
+            </div>
+            <p className="text-sm font-semibold text-[var(--text)] leading-snug break-words">
+              {item.title}
+            </p>
+            {item.description && (
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed break-words">
+                {item.description}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center -mr-1 -mt-1 shrink-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => openEdit(item)}
+              title="Edit"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              title="Delete"
+              onClick={() => {
+                deleteAcc.mutate(item.id);
+                pushToast({ message: 'Removed accomplishment.' });
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1.5 border-t border-[var(--border)]/70 text-[11px] text-[var(--text-muted)] tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span>{formatTimeDisplay(item.entryTime)}</span>
+            {item.minutesSpent > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3 h-3" /> {formatDur(item.minutesSpent)}
+              </span>
+            )}
+            {linkedGoal && (
+              <span className="truncate max-w-[160px] text-[var(--text-secondary)]">
+                → {linkedGoal.title}
+              </span>
+            )}
+          </div>
+          <span className="inline-flex items-center gap-0.5 text-[var(--secondary)] shrink-0">
+            {Array.from({ length: item.satisfaction }).map((_, i) => (
+              <Star key={i} className="w-2.5 h-2.5 fill-current" />
+            ))}
+          </span>
+        </div>
+
+        {item.skills.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {item.skills.map((s) => (
+              <span
+                key={s}
+                className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-[var(--text-secondary)]"
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        )}
+      </Card>
+    );
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+      {/* Crisp mobile-first header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent)] flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> What I Did Today ({dayItems.length})
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>What I Did Today</span>
+            <span className="text-[var(--text-muted)] font-normal tabular-nums">({dayItems.length})</span>
           </p>
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-            Unplanned productive work — separate from planned tasks ({plannedDone.length} done)
-            {totalUnplannedMinutes > 0 ? ` · ${formatDur(totalUnplannedMinutes)} logged` : ''}
+            {view === 'today'
+              ? `Unplanned wins · ${plannedDone.length} planned done${totalUnplannedMinutes > 0 ? ` · ${formatDur(totalUnplannedMinutes)}` : ''}`
+              : `${allItems.length} logged across all days${totalAllMinutes > 0 ? ` · ${formatDur(totalAllMinutes)} total` : ''}`}
           </p>
         </div>
-        <Button variant="primary" size="sm" onClick={() => openCreate()}>
-          <Plus className="w-3.5 h-3.5" /> Log win
-        </Button>
+
+        <div className="flex items-center justify-between sm:justify-end gap-2">
+          <div className="inline-flex rounded-xl p-0.5 bg-[var(--surface-2)]/80 border border-[var(--border)]">
+            <button
+              type="button"
+              onClick={() => setView('today')}
+              className={cn(
+                'px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer transition-colors',
+                view === 'today'
+                  ? 'bg-[var(--accent)] text-[var(--accent-text)]'
+                  : 'text-[var(--text-secondary)]',
+              )}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('history')}
+              className={cn(
+                'px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer inline-flex items-center gap-1 transition-colors',
+                view === 'history'
+                  ? 'bg-[var(--accent)] text-[var(--accent-text)]'
+                  : 'text-[var(--text-secondary)]',
+              )}
+            >
+              <History className="w-3 h-3" /> History ({allItems.length})
+            </button>
+          </div>
+          <Button variant="primary" size="sm" onClick={() => openCreate()} className="shrink-0">
+            <Plus className="w-3.5 h-3.5" /> Log win
+          </Button>
+        </div>
       </div>
 
-      {dayItems.length === 0 ? (
-        <Card className={cn('border-dashed border-[var(--border-strong)] space-y-3', compact ? 'p-4' : 'p-5')}>
-          <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-            Built something unexpected? Helped someone? Had a great workout? Record unplanned progress here so nothing meaningful goes unnoticed.
-          </p>
-          {!compact && (
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_EXAMPLES.map((ex) => (
+      {view === 'today' ? (
+        dayItems.length === 0 ? (
+          <Card className={cn('border-dashed border-[var(--border-strong)] space-y-3', compact ? 'p-3.5' : 'p-4 sm:p-5')}>
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              Built something unexpected? Helped someone? Had a great workout? Tap <strong>Log win</strong> to record it here — separate from planned tasks.
+            </p>
+            {!compact && (
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_EXAMPLES.map((ex) => (
+                  <button
+                    key={ex.title}
+                    type="button"
+                    onClick={() => openCreate(ex)}
+                    className="text-[11px] text-left px-2.5 py-1.5 rounded-xl bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer transition-colors"
+                  >
+                    + {ex.title}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
+        ) : (
+          <div className="space-y-2">{dayItems.map(renderCard)}</div>
+        )
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-1.5">
+              {(
+                [
+                  ['all', `All (${allItems.length})`],
+                  ['wins', `Personal Wins (${allItems.filter((a) => Boolean(a.winBadge)).length})`],
+                ] as const
+              ).map(([k, label]) => (
                 <button
-                  key={ex.title}
+                  key={k}
                   type="button"
-                  onClick={() => openCreate(ex)}
-                  className="text-[11px] px-2.5 py-1 rounded-full bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer transition-colors"
+                  onClick={() => setHistoryFilter(k)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer transition-colors',
+                    historyFilter === k
+                      ? 'bg-[var(--accent)] text-[var(--accent-text)] border-transparent'
+                      : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-secondary)]',
+                  )}
                 >
-                  + {ex.title}
+                  {label}
                 </button>
               ))}
             </div>
-          )}
-        </Card>
-      ) : (
-        <div className="space-y-2">
-          {dayItems.map((item) => {
-            const linkedGoal = item.goalId ? data.goals.find((g) => g.id === item.goalId) : undefined;
-            return (
-              <Card
-                key={item.id}
-                className={cn(
-                  'p-3.5 flex items-start justify-between gap-3',
-                  item.winBadge && 'border-[var(--secondary)]/45 bg-[var(--secondary-soft)]/25',
-                )}
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-semibold text-[var(--text)]">{item.title}</span>
-                    {item.winBadge && (
-                      <Badge tone="warm">
-                        <Award className="w-2.5 h-2.5" /> {item.winBadge}
-                      </Badge>
-                    )}
-                    <Badge tone="accent">{item.category}</Badge>
-                    {item.importance === 'critical' && <Badge tone="danger">Critical</Badge>}
-                  </div>
-                  {item.description && (
-                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{item.description}</p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)] tabular-nums">
-                    <span>{formatTimeDisplay(item.entryTime)}</span>
-                    {item.minutesSpent > 0 && (
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {formatDur(item.minutesSpent)}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-0.5 text-[var(--secondary)]">
-                      {Array.from({ length: item.satisfaction }).map((_, i) => (
-                        <Star key={i} className="w-2.5 h-2.5 fill-current" />
-                      ))}
+            <button
+              type="button"
+              onClick={() => setRoute('timeline')}
+              className="text-[11px] text-[var(--accent)] inline-flex items-center gap-1 hover:underline cursor-pointer"
+            >
+              Full Timeline <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          {historyGroups.length === 0 ? (
+            <Card className="p-4 border-dashed border-[var(--border-strong)] text-xs text-[var(--text-muted)] text-center">
+              No accomplishments logged yet. Past days will automatically show up here grouped by date.
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {historyGroups.map(([date, list]) => (
+                <div key={date} className="space-y-2">
+                  <div className="flex items-center justify-between px-0.5">
+                    <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                      {formatDisplayDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
+                    <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
+                      {list.length} item(s)
+                      {list.reduce((s, x) => s + (x.minutesSpent || 0), 0) > 0
+                        ? ` · ${formatDur(list.reduce((s, x) => s + (x.minutesSpent || 0), 0))}`
+                        : ''}
                     </span>
-                    {linkedGoal && <span className="truncate max-w-[180px]">Goal: {linkedGoal.title}</span>}
                   </div>
-                  {item.skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {item.skills.map((s) => (
-                        <span key={s} className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-[var(--text-secondary)]">
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <div className="space-y-2">{list.map(renderCard)}</div>
                 </div>
-                <div className="flex items-center shrink-0">
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(item)} title="Edit">
-                    <Pencil className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title="Delete"
-                    onClick={() => {
-                      deleteAcc.mutate(item.id);
-                      pushToast({ message: 'Removed accomplishment.' });
-                    }}
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
-                  </Button>
-                </div>
-              </Card>
-            );
-          })}
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Add / Edit Modal */}
+      {/* Clean mobile-first Add / Edit Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? 'Edit Accomplishment' : 'What I Did Today'}
-        subtitle="Record productive work even if it wasn't on your original to-do list."
+        subtitle="Even unplanned progress counts."
         width="lg"
       >
-        <form onSubmit={handleSave} className="space-y-4">
-          <Field label="Title">
+        <form onSubmit={handleSave} className="space-y-3.5">
+          <Field label="What did you do?">
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
               autoFocus
-              placeholder="e.g. Developed lecture recording software for my brother"
+              placeholder="e.g. Built lecture recording app for my brother"
             />
           </Field>
-          <Field label="Description (optional)">
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              placeholder="What happened, what you solved, or why it mattered…"
-            />
-          </Field>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <Field label="Date">
-              <Input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
-            </Field>
-            <Field label="Time">
-              <Input type="time" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} className="tabular-nums" />
-            </Field>
-            <Field label="Time spent (min)" hint="Optional">
-              <Input type="number" min="0" max="1440" value={minutesSpent} onChange={(e) => setMinutesSpent(e.target.value)} placeholder="e.g. 90" />
-            </Field>
-          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Category">
               <Select value={category} onChange={(e) => setCategory(e.target.value as AccomplishmentCategory)}>
@@ -348,30 +486,7 @@ export const AccomplishmentsSection: React.FC<{
                 ))}
               </Select>
             </Field>
-            <Field label="Importance">
-              <Select value={importance} onChange={(e) => setImportance(e.target.value as DailyAccomplishment['importance'])}>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="critical">Critical</option>
-              </Select>
-            </Field>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Skills used or learned" hint="Comma separated">
-              <Input value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="React, Problem Solving, Video" />
-            </Field>
-            <Field label="Related goal (optional)">
-              <Select value={goalId} onChange={(e) => setGoalId(e.target.value)}>
-                <option value="">None</option>
-                {data.goals.filter((g) => g.status !== 'archived').map((g) => (
-                  <option key={g.id} value={g.id}>{g.title}</option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Mark as Personal Win (shows in Memory Jar)">
+            <Field label="Win badge (optional · shows in Memory Jar)">
               <Select value={winBadge} onChange={(e) => setWinBadge(e.target.value as WinBadge | '')}>
                 <option value="">Regular accomplishment</option>
                 {WIN_BADGES.map((wb) => (
@@ -379,8 +494,30 @@ export const AccomplishmentsSection: React.FC<{
                 ))}
               </Select>
             </Field>
-            <Field label={`Personal satisfaction (${satisfaction}/5)`}>
-              <div className="flex items-center gap-1.5 h-10">
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Date">
+              <Input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
+            </Field>
+            <Field label="Time">
+              <Input type="time" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} className="tabular-nums" />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Time spent (minutes, optional)">
+              <Input
+                type="number"
+                min="0"
+                max="1440"
+                value={minutesSpent}
+                onChange={(e) => setMinutesSpent(e.target.value)}
+                placeholder="e.g. 60"
+              />
+            </Field>
+            <Field label={`Satisfaction (${satisfaction}/5)`}>
+              <div className="flex items-center justify-between sm:justify-start gap-1 h-10 px-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
@@ -391,7 +528,7 @@ export const AccomplishmentsSection: React.FC<{
                   >
                     <Star
                       className={cn(
-                        'w-5 h-5',
+                        'w-6 h-6 sm:w-5 sm:h-5',
                         n <= satisfaction ? 'text-[var(--secondary)] fill-current' : 'text-[var(--border-strong)]',
                       )}
                     />
@@ -400,17 +537,67 @@ export const AccomplishmentsSection: React.FC<{
               </div>
             </Field>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-[var(--accent)] cursor-pointer hover:underline">
-              <Paperclip className="w-3.5 h-3.5" /> Add optional attachment ({attachments.length})
-              <input type="file" className="hidden" onChange={handleAttach} />
-            </label>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-              <Button type="submit" variant="primary" disabled={busy}>
-                {busy ? 'Saving…' : editing ? 'Update' : 'Save accomplishment'}
-              </Button>
+
+          {/* Collapsible extra details so mobile form stays compact & fast */}
+          <button
+            type="button"
+            onClick={() => setShowMoreFields((v) => !v)}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--surface-2)]/70 border border-[var(--border)] text-xs font-medium text-[var(--text-secondary)] cursor-pointer"
+          >
+            <span>More details (notes, skills, goal, attachment)</span>
+            {showMoreFields ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+
+          {showMoreFields && (
+            <div className="space-y-3 pt-1">
+              <Field label="Description (optional)">
+                <Textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  rows={2}
+                  placeholder="What happened, what you solved, or why it mattered…"
+                />
+              </Field>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Skills used or learned" hint="Comma separated">
+                  <Input
+                    value={skillsText}
+                    onChange={(e) => setSkillsText(e.target.value)}
+                    placeholder="React, Focus, Design"
+                  />
+                </Field>
+                <Field label="Importance">
+                  <Select value={importance} onChange={(e) => setImportance(e.target.value as DailyAccomplishment['importance'])}>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </Select>
+                </Field>
+              </div>
+              <Field label="Related goal (optional)">
+                <Select value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+                  <option value="">None</option>
+                  {data.goals.filter((g) => g.status !== 'archived').map((g) => (
+                    <option key={g.id} value={g.id}>{g.title}</option>
+                  ))}
+                </Select>
+              </Field>
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--accent)] cursor-pointer hover:underline py-1">
+                <Paperclip className="w-3.5 h-3.5" /> Add attachment ({attachments.length})
+                <input type="file" className="hidden" onChange={handleAttach} />
+              </label>
             </div>
+          )}
+
+          {/* Mobile-friendly full-width primary action */}
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button variant="secondary" type="button" onClick={() => setModalOpen(false)} className="w-full sm:w-auto">
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy} className="w-full sm:w-auto">
+              {busy ? 'Saving…' : editing ? 'Update' : 'Save accomplishment'}
+            </Button>
           </div>
         </form>
       </Modal>
