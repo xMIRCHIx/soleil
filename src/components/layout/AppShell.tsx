@@ -381,16 +381,11 @@ export const AppShell: React.FC<{
           </div>
         </header>
 
-        {/* Page body — instant zero-delay transition (never blocks mount) */}
+        {/* Page body — instant zero-overhead swap */}
         <main className="flex-1 px-3 sm:px-5 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12 max-w-[1380px] w-full mx-auto">
-          <motion.div
-            key={route}
-            initial={{ opacity: 0.72, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          >
+          <div key={route} className="page-enter">
             {children}
-          </motion.div>
+          </div>
         </main>
       </div>
 

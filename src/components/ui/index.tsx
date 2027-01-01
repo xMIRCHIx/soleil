@@ -179,11 +179,9 @@ export const ProgressBar: React.FC<{
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      <motion.div
-        className={cn('h-full rounded-full', fill)}
-        initial={{ width: 0 }}
-        animate={{ width: `${clamped}%` }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+      <div
+        className={cn('h-full rounded-full transition-[width] duration-300 ease-out', fill)}
+        style={{ width: `${clamped}%` }}
       />
     </div>
   );

@@ -473,8 +473,8 @@ export const DashboardPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="tasks" name="Tasks" fill="var(--accent)" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="habits" name="Habits" fill="var(--secondary)" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="tasks" name="Tasks" fill="var(--accent)" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="habits" name="Habits" fill="var(--secondary)" radius={[6, 6, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

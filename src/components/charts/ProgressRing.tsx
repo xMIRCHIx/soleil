@@ -1,14 +1,13 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 
 export const ProgressRing: React.FC<{
-  value: number; // 0..100
+  value: number;
   size?: number;
   strokeWidth?: number;
   label?: string;
   sublabel?: string;
   tone?: 'accent' | 'secondary' | 'success';
-}> = ({ value, size = 86, strokeWidth = 8, label, sublabel, tone = 'accent' }) => {
+}> = React.memo(({ value, size = 86, strokeWidth = 8, label, sublabel, tone = 'accent' }) => {
   const clamped = Math.max(0, Math.min(100, value));
   const r = (size - strokeWidth) / 2;
   const circ = 2 * Math.PI * r;
@@ -31,7 +30,7 @@ export const ProgressRing: React.FC<{
           stroke="var(--surface-2)"
           strokeWidth={strokeWidth}
         />
-        <motion.circle
+        <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -40,9 +39,8 @@ export const ProgressRing: React.FC<{
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circ}
-          initial={{ strokeDashoffset: circ }}
-          animate={{ strokeDashoffset: offset }}
-          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 0.35s ease-out' }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
@@ -53,4 +51,5 @@ export const ProgressRing: React.FC<{
       </div>
     </div>
   );
-};
+});
+ProgressRing.displayName = 'ProgressRing';
