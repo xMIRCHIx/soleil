@@ -60,6 +60,8 @@ export const AccomplishmentsSection: React.FC<{
   const [view, setView] = useState<'today' | 'history'>('today');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'wins'>('all');
   const [showMoreFields, setShowMoreFields] = useState(false);
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickBusy, setQuickBusy] = useState(false);
 
   const allItems = useMemo(
     () =>
@@ -230,6 +232,42 @@ export const AccomplishmentsSection: React.FC<{
     }
   };
 
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = quickTitle.trim();
+    if (!clean || quickBusy) return;
+    const isDup = (data.accomplishments ?? []).some(
+      (a) => a.entryDate === activeDate && a.title.trim().toLowerCase() === clean.toLowerCase(),
+    );
+    if (isDup) {
+      pushToast({ message: 'Already logged for today.', tone: 'warning' });
+      return;
+    }
+    setQuickBusy(true);
+    try {
+      const now = new Date().toISOString();
+      await upsertAcc.mutateAsync({
+        id: uid('accp'),
+        entryDate: activeDate,
+        entryTime: getCurrentTimeHHMM(tz),
+        title: clean,
+        description: '',
+        minutesSpent: 0,
+        category: 'Other',
+        skills: [],
+        attachments: [],
+        importance: 'medium',
+        satisfaction: 4,
+        createdAt: now,
+        updatedAt: now,
+      });
+      setQuickTitle('');
+      pushToast({ message: 'Saved! Edit anytime to add details.', tone: 'success' });
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
   const renderCard = (item: DailyAccomplishment) => {
     const linkedGoal = item.goalId ? data.goals.find((g) => g.id === item.goalId) : undefined;
     return (
@@ -243,7 +281,9 @@ export const AccomplishmentsSection: React.FC<{
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="accent" className="text-[10px] py-0.5">{item.category}</Badge>
+              {item.category !== 'Other' && (
+                <Badge tone="accent" className="text-[10px] py-0.5">{item.category}</Badge>
+              )}
               {item.winBadge && (
                 <Badge tone="warm" className="text-[10px] py-0.5">
                   <Award className="w-2.5 h-2.5" /> {item.winBadge}
@@ -375,29 +415,43 @@ export const AccomplishmentsSection: React.FC<{
       </div>
 
       {view === 'today' ? (
-        dayItems.length === 0 ? (
-          <Card className={cn('border-dashed border-[var(--border-strong)] space-y-3', compact ? 'p-3.5' : 'p-4 sm:p-5')}>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              Built something unexpected? Helped someone? Had a great workout? Tap <strong>Log win</strong> to record it here — separate from planned tasks.
-            </p>
-            {!compact && (
-              <div className="flex flex-wrap gap-1.5">
+        <div className="space-y-2.5">
+          {/* Ultra-fast 1-line short entry — zero clutter */}
+          <form onSubmit={handleQuickAdd} className="flex items-center gap-2">
+            <Input
+              value={quickTitle}
+              onChange={(e) => setQuickTitle(e.target.value)}
+              placeholder="Write a short win… e.g. Stadium workout done"
+              className="h-10 text-sm"
+            />
+            <Button type="submit" variant="primary" size="sm" disabled={quickBusy || !quickTitle.trim()} className="h-10 px-3.5 shrink-0">
+              {quickBusy ? '…' : 'Add'}
+            </Button>
+          </form>
+
+          {dayItems.length === 0 ? (
+            !compact ? (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {QUICK_EXAMPLES.map((ex) => (
                   <button
                     key={ex.title}
                     type="button"
                     onClick={() => openCreate(ex)}
-                    className="text-[11px] text-left px-2.5 py-1.5 rounded-xl bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer transition-colors"
+                    className="text-[11px] text-left px-2.5 py-1 rounded-full bg-[var(--surface-2)]/75 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer transition-colors"
                   >
                     + {ex.title}
                   </button>
                 ))}
               </div>
-            )}
-          </Card>
-        ) : (
-          <div className="space-y-2">{dayItems.map(renderCard)}</div>
-        )
+            ) : (
+              <p className="text-[11px] text-[var(--text-muted)] px-0.5">
+                Keep it short — just type one line & hit <strong>Add</strong>. Use <strong>+ Log win</strong> for full details.
+              </p>
+            )
+          ) : (
+            <div className="space-y-2">{dayItems.map(renderCard)}</div>
+          )}
+        </div>
       ) : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
