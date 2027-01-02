@@ -15,6 +15,7 @@ export type PageRoute =
   | 'notes'
   | 'goals'
   | 'planner'
+  | 'extra-work'
   | 'habits'
   | 'diary'
   | 'letters'

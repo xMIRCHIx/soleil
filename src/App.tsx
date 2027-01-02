@@ -14,6 +14,7 @@ import { CrmPage } from './pages/CrmPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DiaryPage } from './pages/DiaryPage';
 import { DreamsMemoriesPage } from './pages/DreamsMemoriesPage';
+import { ExtraWorkPage } from './pages/ExtraWorkPage';
 import { FinancePage } from './pages/FinancePage';
 import { FutureLettersPage } from './pages/FutureLettersPage';
 import { GoalsPage } from './pages/GoalsPage';
@@ -130,6 +131,7 @@ export const App: React.FC = () => {
       case 'notes': return <NotesPage data={data} />;
       case 'goals': return <GoalsPage data={data} />;
       case 'planner': return <PlannerPage data={data} />;
+      case 'extra-work': return <ExtraWorkPage data={data} />;
       case 'habits': return <HabitsPage data={data} />;
       case 'diary': return <DiaryPage data={data} />;
       case 'letters': return <FutureLettersPage data={data} />;
