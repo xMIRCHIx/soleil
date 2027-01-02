@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckSquare,
@@ -66,6 +66,148 @@ export const AppShell: React.FC<{
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const { isInstalled } = usePwaInstall();
+
+  // Interactive 120fps mobile swipe-to-open & reverse-swipe-to-close drawer refs
+  const drawerWrapRef = useRef<HTMLDivElement | null>(null);
+  const drawerScrimRef = useRef<HTMLDivElement | null>(null);
+  const drawerAsideRef = useRef<HTMLElement | null>(null);
+  const mobileOpenRef = useRef(mobileMenuOpen);
+  mobileOpenRef.current = mobileMenuOpen;
+
+  // Sync drawer DOM styles cleanly whenever mobileMenuOpen state settles
+  useEffect(() => {
+    const wrap = drawerWrapRef.current;
+    const scrim = drawerScrimRef.current;
+    const aside = drawerAsideRef.current;
+    if (!wrap || !scrim || !aside) return;
+    aside.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+    aside.style.transform = mobileMenuOpen ? 'translate3d(0,0,0)' : 'translate3d(-104%,0,0)';
+    scrim.style.transition = 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+    scrim.style.opacity = mobileMenuOpen ? '1' : '0';
+    wrap.style.pointerEvents = mobileMenuOpen ? 'auto' : 'none';
+  }, [mobileMenuOpen]);
+
+  // Native-feeling edge-swipe right to open & reverse-swipe left to close on phone
+  useEffect(() => {
+    const DRAWER_W = 286;
+    let mode: 'open' | 'close' | null = null;
+    let locked: 'h' | 'v' | null = null;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let lastX = 0;
+    let progress = 0;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const isOpen = mobileOpenRef.current;
+      if (!isOpen) {
+        // Left-edge swipe zone (44px) opens the sidebar smoothly without hijacking page swipes
+        if (t.clientX > 44) return;
+        mode = 'open';
+      } else {
+        mode = 'close';
+      }
+      locked = null;
+      startX = t.clientX;
+      startY = t.clientY;
+      lastX = t.clientX;
+      startTime = performance.now();
+      progress = isOpen ? 1 : 0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!mode || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      lastX = t.clientX;
+
+      if (!locked) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+          locked = 'v';
+          mode = null;
+          return;
+        }
+        // Only lock horizontal if swiping in the valid direction
+        if (mode === 'open' && dx <= 0) {
+          mode = null;
+          return;
+        }
+        if (mode === 'close' && dx >= 0) {
+          mode = null;
+          return;
+        }
+        locked = 'h';
+      }
+
+      if (locked !== 'h') return;
+      const wrap = drawerWrapRef.current;
+      const scrim = drawerScrimRef.current;
+      const aside = drawerAsideRef.current;
+      if (!wrap || !scrim || !aside) return;
+
+      const width = aside.offsetWidth || DRAWER_W;
+      if (mode === 'open') {
+        progress = Math.max(0, Math.min(1, dx / width));
+      } else {
+        progress = Math.max(0, Math.min(1, 1 + dx / width));
+      }
+
+      wrap.style.pointerEvents = 'auto';
+      aside.style.transition = 'none';
+      aside.style.transform = `translate3d(${-width * (1 - progress)}px, 0, 0)`;
+      scrim.style.transition = 'none';
+      scrim.style.opacity = String(progress);
+    };
+
+    const onTouchEnd = () => {
+      if (!mode || locked !== 'h') {
+        mode = null;
+        locked = null;
+        return;
+      }
+      const dt = Math.max(16, performance.now() - startTime);
+      const velocity = (lastX - startX) / dt; // px/ms
+      const shouldOpen =
+        mode === 'open'
+          ? progress > 0.26 || velocity > 0.32
+          : !(progress < 0.76 || velocity < -0.32);
+
+      const wasOpen = mobileOpenRef.current;
+      mode = null;
+      locked = null;
+
+      if (shouldOpen !== wasOpen) {
+        setMobileMenuOpen(shouldOpen);
+      } else {
+        // Snap smoothly back to resting position
+        const wrap = drawerWrapRef.current;
+        const scrim = drawerScrimRef.current;
+        const aside = drawerAsideRef.current;
+        if (wrap && scrim && aside) {
+          aside.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+          aside.style.transform = shouldOpen ? 'translate3d(0,0,0)' : 'translate3d(-104%,0,0)';
+          scrim.style.transition = 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+          scrim.style.opacity = shouldOpen ? '1' : '0';
+          wrap.style.pointerEvents = shouldOpen ? 'auto' : 'none';
+        }
+      }
+    };
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [setMobileMenuOpen]);
 
   const handleManualSync = async () => {
     if (!user?.id || syncing) return;
@@ -136,10 +278,10 @@ export const AppShell: React.FC<{
                 onClick={() => handleNavigate(item.route, isMobileDrawer)}
                 title={compact ? item.label : undefined}
                 className={cn(
-                  'relative w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[13px] font-medium cursor-pointer active:bg-[var(--surface-2)]',
+                  'relative w-full flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[13px] font-medium cursor-pointer nav-item-spring',
                   compact && 'justify-center px-0',
                   active
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/20'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/25 shadow-[0_2px_10px_var(--accent-glow)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]/70 hover:text-[var(--text)] border border-transparent',
                 )}
               >
@@ -230,30 +372,41 @@ export const AppShell: React.FC<{
         </div>
       </aside>
 
-      {/* Mobile full drawer — pure GPU translate3d, zero backdrop-filter during slide (120fps) */}
+      {/* Mobile full drawer — interactive 120fps swipe-right open & reverse-swipe-left close */}
       <div
-        className={cn(
-          'fixed inset-0 z-50 lg:hidden no-print scrim-lock transition-opacity duration-200',
-          mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
-        )}
+        ref={drawerWrapRef}
+        style={{ pointerEvents: mobileMenuOpen ? 'auto' : 'none' }}
+        className="fixed inset-0 z-50 lg:hidden no-print scrim-lock"
         role="dialog"
         aria-modal={mobileMenuOpen}
         aria-hidden={!mobileMenuOpen}
         aria-label="Navigation menu"
       >
         <div
+          ref={drawerScrimRef}
           onClick={() => setMobileMenuOpen(false)}
           onWheel={(e) => e.preventDefault()}
-          className="absolute inset-0 bg-black/45 scrim-lock"
+          style={{
+            opacity: mobileMenuOpen ? 1 : 0,
+            transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'opacity',
+          }}
+          className="absolute inset-0 bg-black/50 scrim-lock"
         />
         <aside
+          ref={drawerAsideRef}
           style={{
-            transform: mobileMenuOpen ? 'translate3d(0,0,0)' : 'translate3d(-102%,0,0)',
-            transition: 'transform 240ms cubic-bezier(0.16, 1, 0.3, 1)',
+            transform: mobileMenuOpen ? 'translate3d(0,0,0)' : 'translate3d(-104%,0,0)',
+            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             willChange: 'transform',
           }}
           className="relative z-10 w-[286px] max-w-[84vw] h-full bg-[var(--surface-solid)] border-r border-[var(--border-subtle)] shadow-[var(--shadow-lg)] rounded-r-3xl flex flex-col overflow-hidden"
         >
+          {/* Subtle tactile swipe-close grab pill on right edge */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-1 h-12 rounded-full bg-[var(--border-strong)]/60"
+          />
           <div className="h-16 px-4 shrink-0 flex items-center justify-between border-b border-[var(--border-subtle)]">
             <SoleilLogo size={28} subtitle="Personal Life OS" />
             <button

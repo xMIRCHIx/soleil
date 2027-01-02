@@ -104,17 +104,39 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
 
   const activeDate = view === 'tomorrow' ? tomorrowISO : view === 'calendar' ? selectedDate : todayISO;
 
-  // Tasks scoped to the active date/view (used to show accurate live counts on filter pills)
+  // Tasks scoped to the active date/view (deduplicating any repeated daily routine copies on the same day)
   const viewScopedTasks = useMemo(() => {
     const base = data.tasks.filter((t) => !(lightModeOnly && !(t.isLightRoutine || t.isMit)));
     if (view === 'history') {
       return [...base].filter((t) => t.completed).sort((a, b) => (b.completedAt ?? b.dueDate).localeCompare(a.completedAt ?? a.dueDate)).slice(0, 60);
     }
+    const dedupeDay = (list: Task[]) => {
+      const seen = new Map<string, Task>();
+      for (const t of list) {
+        const isRoutine = Boolean(t.recurrenceRule || t.recurrenceParentId || t.linkedHabitId);
+        if (!isRoutine) {
+          seen.set(`id:${t.id}`, t);
+          continue;
+        }
+        const key = `r:${t.dueDate}|${t.title.trim().toLowerCase()}`;
+        const prev = seen.get(key);
+        if (!prev) {
+          seen.set(key, t);
+        } else if (t.completed && !prev.completed) {
+          seen.set(key, t);
+        } else if (t.completed === prev.completed && !t.carriedFromDate && prev.carriedFromDate) {
+          seen.set(key, t);
+        }
+      }
+      return Array.from(seen.values());
+    };
     if (view === 'week') {
       const end = addDaysISO(todayISO, 6);
-      return [...base].filter((t) => t.dueDate >= todayISO && t.dueDate <= end).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.sortOrder - b.sortOrder);
+      return dedupeDay(
+        [...base].filter((t) => t.dueDate >= todayISO && t.dueDate <= end),
+      ).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.sortOrder - b.sortOrder);
     }
-    return [...base].filter((t) => t.dueDate === activeDate).sort((a, b) => a.sortOrder - b.sortOrder);
+    return dedupeDay([...base].filter((t) => t.dueDate === activeDate)).sort((a, b) => a.sortOrder - b.sortOrder);
   }, [data.tasks, view, activeDate, todayISO, lightModeOnly]);
 
   const categories = useMemo(
@@ -154,10 +176,23 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
   const priorityTasks = useMemo(() => visibleTasks.filter(isPriorityTask), [visibleTasks]);
   const regularTasks = useMemo(() => visibleTasks.filter((t) => !isPriorityTask(t)), [visibleTasks]);
 
-  const unfinishedYesterday = useMemo(
-    () => data.tasks.filter((t) => t.dueDate < todayISO && !t.completed && !t.recurrenceParentId),
-    [data.tasks, todayISO],
-  );
+  // Only carry forward ONE-OFF unfinished tasks — NEVER repeat daily/recurring routine tasks or tasks already scheduled today!
+  const unfinishedYesterday = useMemo(() => {
+    const todayTitles = new Set(
+      data.tasks
+        .filter((t) => t.dueDate === todayISO)
+        .map((t) => t.title.trim().toLowerCase()),
+    );
+    return data.tasks.filter(
+      (t) =>
+        t.dueDate < todayISO &&
+        !t.completed &&
+        !t.recurrenceRule &&
+        !t.recurrenceParentId &&
+        !t.linkedHabitId &&
+        !todayTitles.has(t.title.trim().toLowerCase()),
+    );
+  }, [data.tasks, todayISO]);
 
   const completedCount = visibleTasks.filter((t) => t.completed).length;
   const pct = visibleTasks.length > 0 ? Math.round((completedCount / visibleTasks.length) * 100) : 0;

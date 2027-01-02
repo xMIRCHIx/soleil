@@ -33,6 +33,23 @@ export const TaskHistoryCalendar: React.FC<{
     setMonthKey(next);
   };
 
+  const dedupeTasksForDate = (list: Task[]) => {
+    const seen = new Map<string, Task>();
+    for (const t of list) {
+      const isRoutine = Boolean(t.recurrenceRule || t.recurrenceParentId || t.linkedHabitId);
+      if (!isRoutine) {
+        seen.set(`id:${t.id}`, t);
+        continue;
+      }
+      const key = `r:${t.dueDate}|${t.title.trim().toLowerCase()}`;
+      const prev = seen.get(key);
+      if (!prev || (t.completed && !prev.completed)) {
+        seen.set(key, t);
+      }
+    }
+    return Array.from(seen.values());
+  };
+
   // Precompute per-day stats for the displayed month
   const dayStatsMap = useMemo(() => {
     const map = new Map<string, { tasks: Task[]; done: number; total: number; wins: number }>();
@@ -40,8 +57,10 @@ export const TaskHistoryCalendar: React.FC<{
       const iso = `${monthKey}-${String(day).padStart(2, '0')}`;
       map.set(iso, { tasks: [], done: 0, total: 0, wins: 0 });
     }
-    data.tasks.forEach((t) => {
-      if (!t.dueDate.startsWith(`${monthKey}-`)) return;
+    const monthTasks = dedupeTasksForDate(
+      data.tasks.filter((t) => t.dueDate.startsWith(`${monthKey}-`)),
+    );
+    monthTasks.forEach((t) => {
       const bucket = map.get(t.dueDate);
       if (!bucket) return;
       bucket.tasks.push(t);
@@ -73,9 +92,9 @@ export const TaskHistoryCalendar: React.FC<{
 
   const selectedTasks = useMemo(
     () =>
-      data.tasks
-        .filter((t) => t.dueDate === selectedDay)
-        .sort((a, b) => Number(b.completed) - Number(a.completed) || a.sortOrder - b.sortOrder),
+      dedupeTasksForDate(data.tasks.filter((t) => t.dueDate === selectedDay)).sort(
+        (a, b) => Number(b.completed) - Number(a.completed) || a.sortOrder - b.sortOrder,
+      ),
     [data.tasks, selectedDay],
   );
   const selectedDone = selectedTasks.filter((t) => t.completed);

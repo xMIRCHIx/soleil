@@ -181,7 +181,7 @@ export const ProgressBar: React.FC<{
       aria-valuemax={100}
     >
       <div
-        className={cn('h-full rounded-full transition-[width] duration-300 ease-out', fill)}
+        className={cn('h-full rounded-full transition-[width] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]', fill)}
         style={{ width: `${clamped}%` }}
       />
     </div>
@@ -320,7 +320,7 @@ export const Tabs: React.FC<{
           type="button"
           onClick={() => onChange(opt.value)}
           className={cn(
-            'px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5',
+            'px-3 py-1.5 rounded-lg text-xs font-medium pill-spring whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5',
             active
               ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
               : 'text-[var(--text-muted)] hover:text-[var(--text)]',

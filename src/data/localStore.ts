@@ -244,13 +244,19 @@ export class LocalSoleilRepository implements SoleilRepository {
         .filter((t) => t.recurrenceParentId && t.recurrenceInstanceDate)
         .map((t) => `${t.recurrenceParentId}|${t.recurrenceInstanceDate}`),
     );
+    const existingTitlesOnDate = new Set(
+      db.tasks
+        .filter((t) => t.dueDate === targetDate)
+        .map((t) => t.title.trim().toLowerCase()),
+    );
     let added = false;
 
     const templates = db.tasks.filter((t) => t.recurrenceRule && !t.recurrenceParentId);
     for (const tpl of templates) {
       if (!shouldRecurOnDate(tpl, targetDate)) continue;
       const key = `${tpl.id}|${targetDate}`;
-      if (existingKeys.has(key)) continue;
+      const normTitle = tpl.title.trim().toLowerCase();
+      if (existingKeys.has(key) || existingTitlesOnDate.has(normTitle)) continue;
 
       const clone: Task = {
         ...tpl,

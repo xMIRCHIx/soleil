@@ -38,9 +38,9 @@ export function useSoleilSnapshot() {
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
       const today = getTodayISO();
+      await repository.ensureRecurringTasksForDate(user.id, today);
       const snapshot = await repository.loadSnapshot(user.id);
       writeCachedSnapshot(user.id, snapshot);
-      void repository.ensureRecurringTasksForDate(user.id, today);
       return snapshot;
     },
     staleTime: 1000 * 60 * 60, // Never refetch while switching sidebar/bottom tabs inside the app

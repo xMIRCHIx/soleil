@@ -568,13 +568,19 @@ export class SupabaseSoleilRepository implements SoleilRepository {
         .filter((t) => t.recurrenceParentId && t.recurrenceInstanceDate)
         .map((t) => `${t.recurrenceParentId}|${t.recurrenceInstanceDate}`),
     );
+    const existingTitlesOnDate = new Set(
+      tasks
+        .filter((t) => t.dueDate === targetDate)
+        .map((t) => t.title.trim().toLowerCase()),
+    );
     const toInsert: Record<string, unknown>[] = [];
     const now = new Date().toISOString();
 
     for (const tpl of tasks.filter((t) => t.recurrenceRule && !t.recurrenceParentId)) {
       if (!shouldRecurOnDate(tpl, targetDate)) continue;
       const key = `${tpl.id}|${targetDate}`;
-      if (existingKeys.has(key)) continue;
+      const normTitle = tpl.title.trim().toLowerCase();
+      if (existingKeys.has(key) || existingTitlesOnDate.has(normTitle)) continue;
       const clone: Task = {
         ...tpl,
         id: uid('task'),
@@ -589,6 +595,7 @@ export class SupabaseSoleilRepository implements SoleilRepository {
       };
       toInsert.push(itemToRow(userId, clone as unknown as Record<string, unknown>));
       existingKeys.add(key);
+      existingTitlesOnDate.add(normTitle);
     }
 
     if (toInsert.length > 0) {
