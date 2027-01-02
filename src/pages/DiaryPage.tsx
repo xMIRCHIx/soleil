@@ -9,6 +9,7 @@ import {
   Paperclip,
   Plus,
   Printer,
+  Save,
   Search,
   Sparkles,
   Square,
@@ -84,11 +85,12 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   const [showPrompts, setShowPrompts] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DiaryEntry | null>(null);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [recording, setRecording] = useState(false);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const autosaveRef = useRef<number | null>(null);
+  const dirtyRef = useRef<{ entry: DiaryEntry; patch: Partial<DiaryEntry> } | null>(null);
   const writingStartRef = useRef<number>(Date.now());
 
   // Active editor draft fields
@@ -109,10 +111,6 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   const [draftPrompt, setDraftPrompt] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (autosaveRef.current) {
-      window.clearTimeout(autosaveRef.current);
-      autosaveRef.current = null;
-    }
     if (!activeEntry) return;
     // Recover local unsaved draft if newer than stored entry
     let recovered: { title?: string; html?: string; text?: string; words?: number; ts?: number } | null = null;
@@ -144,23 +142,17 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
         window.clearTimeout(autosaveRef.current);
         autosaveRef.current = null;
       }
+      // Flush pending unsaved diary changes instead of throwing them away on tab switch/unmount!
+      if (dirtyRef.current) {
+        const { entry, patch } = dirtyRef.current;
+        dirtyRef.current = null;
+        void upsertDiary.mutateAsync({ ...entry, ...patch, updatedAt: new Date().toISOString() });
+      }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeEntry?.id]);
 
-  // Separate diary privacy lock gate
-  if (data.profile.diaryPinHash && !diaryUnlocked) {
-    return (
-      <LockScreen
-        inline
-        title="Private Diary is locked"
-        subtitle="Enter your diary privacy PIN to open your journal pages."
-        pinHash={data.profile.diaryPinHash}
-        biometricEnabled={data.profile.biometricEnabled}
-        onUnlock={() => setDiaryUnlocked(true)}
-      />
-    );
-  }
-
+  // Keep ALL hooks above any conditional early return!
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...diaryOnly]
@@ -176,62 +168,94 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
       .sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.createdAt.localeCompare(a.createdAt));
   }, [diaryOnly, search, catFilter, dateFilter]);
 
+  // Separate diary privacy lock gate
+  if (data.profile.diaryPinHash && !diaryUnlocked) {
+    return (
+      <LockScreen
+        inline
+        title="Private Diary is locked"
+        subtitle="Enter your diary privacy PIN to open your journal pages."
+        pinHash={data.profile.diaryPinHash}
+        biometricEnabled={data.profile.biometricEnabled}
+        onUnlock={() => setDiaryUnlocked(true)}
+      />
+    );
+  }
+
   const persistEntry = async (
     entry: DiaryEntry,
     overrides?: Partial<DiaryEntry>,
     pushVersion = false,
   ) => {
     setSaveState('saving');
-    const elapsedSec = Math.max(0, Math.round((Date.now() - writingStartRef.current) / 1000));
-    writingStartRef.current = Date.now();
-    const now = new Date().toISOString();
-
-    const nextTitle = overrides?.title ?? draftTitle;
-    const nextHtml = overrides?.contentHtml ?? draftHtml;
-    const nextText = overrides?.contentText ?? draftText;
-    const nextWords = overrides?.wordCount ?? draftWords;
-
-    const history = pushVersion && entry.contentText.trim()
-      ? [
-          {
-            savedAt: entry.updatedAt,
-            title: entry.title,
-            contentHtml: entry.contentHtml,
-            wordCount: entry.wordCount,
-          },
-          ...entry.versionHistory,
-        ].slice(0, 12)
-      : entry.versionHistory;
-
-    const updated: DiaryEntry = {
-      ...entry,
-      ...overrides,
-      entryDate: overrides?.entryDate ?? draftDate,
-      createdAt: overrides?.createdAt ?? combineDateAndTimeISO(overrides?.entryDate ?? draftDate, draftTime),
-      title: nextTitle,
-      contentHtml: nextHtml,
-      contentText: nextText,
-      wordCount: nextWords,
-      category: overrides?.category ?? draftCategory,
-      mood: overrides?.mood ?? draftMood,
-      tags: (overrides?.tags ?? draftTags.split(',').map((t) => t.trim()).filter(Boolean)),
-      promptUsed: overrides?.promptUsed ?? draftPrompt,
-      writingSeconds: entry.writingSeconds + Math.min(elapsedSec, 600),
-      versionHistory: history,
-      updatedAt: now,
-    };
-
-    await upsertDiary.mutateAsync(updated);
-    try {
-      localStorage.removeItem(`${DRAFT_KEY_PREFIX}${entry.id}`);
-    } catch {
-      // ignore
+    dirtyRef.current = null;
+    if (autosaveRef.current) {
+      window.clearTimeout(autosaveRef.current);
+      autosaveRef.current = null;
     }
-    setSaveState('saved');
+    try {
+      const elapsedSec = Math.max(0, Math.round((Date.now() - writingStartRef.current) / 1000));
+      writingStartRef.current = Date.now();
+      const now = new Date().toISOString();
+
+      const nextTitle = overrides?.title ?? draftTitle;
+      const nextHtml = overrides?.contentHtml ?? draftHtml;
+      const nextText = overrides?.contentText ?? draftText;
+      const nextWords = overrides?.wordCount ?? draftWords;
+      const rawDate = overrides?.entryDate ?? draftDate;
+      const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : entry.entryDate || todayISO;
+
+      const history = pushVersion && entry.contentText.trim()
+        ? [
+            {
+              savedAt: entry.updatedAt,
+              title: entry.title,
+              contentHtml: entry.contentHtml,
+              wordCount: entry.wordCount,
+            },
+            ...entry.versionHistory,
+          ].slice(0, 12)
+        : entry.versionHistory;
+
+      const updated: DiaryEntry = {
+        ...entry,
+        ...overrides,
+        entryDate: safeDate,
+        createdAt: overrides?.createdAt ?? combineDateAndTimeISO(safeDate, draftTime),
+        title: nextTitle,
+        contentHtml: nextHtml,
+        contentText: nextText,
+        wordCount: nextWords,
+        category: overrides?.category ?? draftCategory,
+        mood: overrides?.mood ?? draftMood,
+        tags: (overrides?.tags ?? draftTags.split(',').map((t) => t.trim()).filter(Boolean)),
+        promptUsed: overrides?.promptUsed ?? draftPrompt,
+        writingSeconds: entry.writingSeconds + Math.min(elapsedSec, 600),
+        versionHistory: history,
+        updatedAt: now,
+      };
+
+      await upsertDiary.mutateAsync(updated);
+      try {
+        localStorage.removeItem(`${DRAFT_KEY_PREFIX}${entry.id}`);
+      } catch {
+        // ignore
+      }
+      setSaveState('saved');
+    } catch {
+      setSaveState('error');
+    }
   };
 
   const scheduleAutosave = (html: string, text: string, words: number, nextTitle = draftTitle) => {
     if (!activeEntry) return;
+    const patch: Partial<DiaryEntry> = {
+      title: nextTitle,
+      contentHtml: html,
+      contentText: text,
+      wordCount: words,
+    };
+    dirtyRef.current = { entry: activeEntry, patch };
     // Save local recovery draft immediately (never log content to console!)
     try {
       localStorage.setItem(
@@ -244,8 +268,8 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
     if (autosaveRef.current) window.clearTimeout(autosaveRef.current);
     setSaveState('saving');
     autosaveRef.current = window.setTimeout(() => {
-      void persistEntry(activeEntry, { title: nextTitle, contentHtml: html, contentText: text, wordCount: words });
-    }, 900);
+      void persistEntry(activeEntry, patch);
+    }, 600);
   };
 
   const createNewEntry = async (promptUsed?: string) => {
@@ -459,7 +483,15 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
               {/* Entry toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[var(--border)] no-print">
                 <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums">
-                  <span>{saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved privately' : 'Ready'}</span>
+                  <Badge tone={saveState === 'error' ? 'danger' : saveState === 'saving' ? 'warm' : 'accent'}>
+                    {saveState === 'error'
+                      ? 'Save failed — tap Save'
+                      : saveState === 'saving'
+                        ? 'Saving…'
+                        : saveState === 'saved'
+                          ? 'Saved ✓'
+                          : 'Synced'}
+                  </Badge>
                   <span>·</span>
                   <span>{draftWords} words</span>
                   <span>·</span>
@@ -468,6 +500,15 @@ export const DiaryPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
+                  {!readingMode && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => void persistEntry(activeEntry)}
+                    >
+                      <Save className="w-3.5 h-3.5" /> Save
+                    </Button>
+                  )}
                   <Button
                     variant={readingMode ? 'primary' : 'ghost'}
                     size="sm"

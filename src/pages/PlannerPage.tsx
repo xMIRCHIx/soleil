@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AccomplishmentsSection } from '../components/daily/AccomplishmentsSection';
 import { CloseMyDayModal } from '../components/daily/CloseMyDayModal';
+import { TaskHistoryCalendar } from '../components/planner/TaskHistoryCalendar';
 import {
   Badge,
   Button,
@@ -323,6 +324,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
       {view !== 'history' && visibleTasks.length > 0 && <ProgressBar value={pct} />}
 
       {/* Category & Priority filter pills with live counts */}
+      {view !== 'history' && (
       <div className="space-y-2">
         <div className="flex flex-wrap gap-1.5">
           {categories.map((c) => {
@@ -380,8 +382,11 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
           ))}
         </div>
       </div>
+      )}
 
-      {visibleTasks.length === 0 ? (
+      {view === 'history' ? (
+        <TaskHistoryCalendar data={data} todayISO={todayISO} />
+      ) : visibleTasks.length === 0 ? (
         <EmptyState
           icon={<CheckCircle2 className="w-5 h-5" />}
           title="A clear slate"
@@ -466,7 +471,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
                         </span>
                       )}
                       {task.dueTime && <span className="tabular-nums">· {task.dueTime}</span>}
-                      {(view === 'week' || view === 'history') && <span className="tabular-nums">· {task.dueDate}</span>}
+                      {view === 'week' && <span className="tabular-nums">· {task.dueDate}</span>}
                     </div>
                   </button>
 
@@ -614,7 +619,7 @@ export const PlannerPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }
             );
           };
 
-          if (view === 'history' || priorityTasks.length === 0) {
+          if (priorityTasks.length === 0) {
             return <div className="space-y-2.5">{visibleTasks.map((t) => renderTaskCard(t))}</div>;
           }
 

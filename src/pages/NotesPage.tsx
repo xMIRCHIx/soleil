@@ -4,6 +4,7 @@ import {
   Pin,
   Plus,
   Printer,
+  Save,
   Search,
   StickyNote,
   Tag,
@@ -46,8 +47,9 @@ export const NotesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
   const [selectedId, setSelectedId] = useState<string | null>(allNotes[0]?.id ?? null);
   const [folder, setFolder] = useState<(typeof FOLDERS)[number]>('All');
   const [search, setSearch] = useState('');
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const timerRef = useRef<number | null>(null);
+  const dirtyRef = useRef<{ note: DiaryEntry; patch: Partial<DiaryEntry> } | null>(null);
 
   const activeNote = allNotes.find((n) => n.id === selectedId) ?? null;
 
@@ -97,33 +99,62 @@ export const NotesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
 
   const persist = async (note: DiaryEntry, patch?: Partial<DiaryEntry>) => {
     setSaveState('saving');
-    const nextTags = patch?.tags ?? tags.split(',').map((t) => t.trim()).filter(Boolean);
-    await upsertNote.mutateAsync({
-      ...note,
-      title: patch?.title ?? title,
-      contentHtml: patch?.contentHtml ?? html,
-      contentText: patch?.contentText ?? text,
-      wordCount: patch?.wordCount ?? words,
-      entryDate: patch?.entryDate ?? date,
-      tags: nextTags,
-      isFavorite: patch?.isFavorite ?? note.isFavorite,
-      updatedAt: new Date().toISOString(),
-    });
-    setSaveState('saved');
+    dirtyRef.current = null;
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    try {
+      const nextTags = patch?.tags ?? tags.split(',').map((t) => t.trim()).filter(Boolean);
+      const rawDate = patch?.entryDate ?? date;
+      const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : note.entryDate || todayISO;
+      await upsertNote.mutateAsync({
+        ...note,
+        title: patch?.title ?? title,
+        contentHtml: patch?.contentHtml ?? html,
+        contentText: patch?.contentText ?? text,
+        wordCount: patch?.wordCount ?? words,
+        entryDate: safeDate,
+        tags: nextTags,
+        isFavorite: patch?.isFavorite ?? note.isFavorite,
+        updatedAt: new Date().toISOString(),
+      });
+      setSaveState('saved');
+    } catch {
+      setSaveState('error');
+    }
   };
+
+  useEffect(() => {
+    // Flush any unsaved changes instead of dropping them when switching notes or leaving the page!
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (dirtyRef.current) {
+        const { note, patch } = dirtyRef.current;
+        dirtyRef.current = null;
+        void upsertNote.mutateAsync({ ...note, ...patch, updatedAt: new Date().toISOString() });
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeNote?.id]);
 
   const queueAutosave = (nextHtml: string, nextText: string, nextWords: number, nextTitle = title) => {
     if (!activeNote) return;
+    const patch: Partial<DiaryEntry> = {
+      title: nextTitle,
+      contentHtml: nextHtml,
+      contentText: nextText,
+      wordCount: nextWords,
+    };
+    dirtyRef.current = { note: activeNote, patch };
     if (timerRef.current) window.clearTimeout(timerRef.current);
     setSaveState('saving');
     timerRef.current = window.setTimeout(() => {
-      void persist(activeNote, {
-        title: nextTitle,
-        contentHtml: nextHtml,
-        contentText: nextText,
-        wordCount: nextWords,
-      });
-    }, 650);
+      void persist(activeNote, patch);
+    }, 550);
   };
 
   const createNote = async (presetFolder?: string) => {
@@ -258,12 +289,25 @@ export const NotesPage: React.FC<{ data: SoleilDatabaseSnapshot }> = ({ data }) 
               {/* Easy-access Title / Date / Tag / Actions bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)] no-print">
                 <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums">
-                  <Badge tone={saveState === 'saving' ? 'warm' : 'accent'}>
-                    {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : 'Synced'}
+                  <Badge tone={saveState === 'error' ? 'danger' : saveState === 'saving' ? 'warm' : 'accent'}>
+                    {saveState === 'error'
+                      ? 'Save failed — tap Save'
+                      : saveState === 'saving'
+                        ? 'Saving…'
+                        : saveState === 'saved'
+                          ? 'Saved ✓'
+                          : 'Synced'}
                   </Badge>
                   <span>{words} words</span>
                 </div>
                 <div className="flex items-center gap-1">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void persist(activeNote)}
+                  >
+                    <Save className="w-3.5 h-3.5" /> Save
+                  </Button>
                   <Button
                     variant={activeNote.isFavorite ? 'secondary' : 'ghost'}
                     size="sm"

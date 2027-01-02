@@ -79,7 +79,11 @@ export function useUpdateProfile() {
     onSuccess: (profile) => {
       const key = ['soleil', user?.id];
       const prev = qc.getQueryData<SoleilDatabaseSnapshot>(key);
-      if (prev) qc.setQueryData<SoleilDatabaseSnapshot>(key, { ...prev, profile });
+      if (prev) {
+        const next = { ...prev, profile };
+        qc.setQueryData<SoleilDatabaseSnapshot>(key, next);
+        if (user?.id) writeCachedSnapshot(user.id, next);
+      }
     },
   });
 }
@@ -122,10 +126,12 @@ export function useUpsertItem<K extends CollectionKey>(collection: K) {
         const nextList = exists
           ? list.map((x) => (x.id === saved.id ? saved : x))
           : [saved, ...list];
-        qc.setQueryData<SoleilDatabaseSnapshot>(key, {
+        const next = {
           ...prev,
           [collection]: nextList,
-        });
+        };
+        qc.setQueryData<SoleilDatabaseSnapshot>(key, next);
+        if (user?.id) writeCachedSnapshot(user.id, next);
       }
     },
   });
@@ -155,6 +161,10 @@ export function useDeleteItem<K extends CollectionKey>(collection: K) {
     onError: (err, _vars, ctx) => {
       if (ctx?.prev) qc.setQueryData(['soleil', user?.id], ctx.prev);
       pushToast({ message: err instanceof Error ? err.message : 'Could not delete item.', tone: 'error' });
+    },
+    onSuccess: () => {
+      const next = qc.getQueryData<SoleilDatabaseSnapshot>(['soleil', user?.id]);
+      if (user?.id && next) writeCachedSnapshot(user.id, next);
     },
   });
 }
@@ -214,7 +224,10 @@ export function useToggleTaskSync() {
     onError: (_err, _vars, ctx) => {
       if (ctx?.prev) qc.setQueryData(['soleil', user?.id], ctx.prev);
     },
-    onSuccess: (next) => qc.setQueryData(['soleil', user?.id], next),
+    onSuccess: (next) => {
+      qc.setQueryData(['soleil', user?.id], next);
+      if (user?.id) writeCachedSnapshot(user.id, next);
+    },
   });
 }
 
@@ -277,7 +290,10 @@ export function useSetHabitLogSync() {
     onError: (_err, _vars, ctx) => {
       if (ctx?.prev) qc.setQueryData(['soleil', user?.id], ctx.prev);
     },
-    onSuccess: (next) => qc.setQueryData(['soleil', user?.id], next),
+    onSuccess: (next) => {
+      qc.setQueryData(['soleil', user?.id], next);
+      if (user?.id) writeCachedSnapshot(user.id, next);
+    },
   });
 }
 
